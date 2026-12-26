@@ -1141,3 +1141,110 @@ dialog.qd-dialog .qd-dialog-panel {
   gap: 10px;
   flex-wrap: wrap;
 }
+
+
+/* =========================================================================
+   المرحلة 2 و3: إيصال 58mm، وضع توفير الورق، QR والباركود المحليان، وملصقات الباركود والرفوف
+   ========================================================================= */
+.qd-print-preview .qd-print-receipt-58 { width: 58mm; padding: 3mm; font-size: 10px; }
+.qd-pi-phead-main { display: flex; flex-direction: column; gap: 2px; }
+.qd-pi-pheader-sub { font-size: 0.85em; color: #333; }
+.qd-print-footer { margin: 6px 0 0; text-align: center; font-size: 0.9em; border-top: 1px dashed #666; padding-top: 4px; }
+
+/* إيصال 58mm: سطران مدمجان لكل صنف (~32 خانة/سطر — مبدأ ReceiptLine) */
+.qd-r58-list { display: flex; flex-direction: column; gap: 4px; border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 4px 0; margin: 4px 0; }
+.qd-r58-row { display: flex; flex-direction: column; gap: 1px; border-bottom: 1px dotted #aaa; padding-bottom: 3px; }
+.qd-r58-row:last-child { border-bottom: none; padding-bottom: 0; }
+.qd-r58-name { font-weight: 600; word-break: break-word; line-height: 1.25; }
+.qd-r58-vals { display: flex; justify-content: space-between; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 0.92em; }
+
+/* وضع توفير الورق الحراري */
+.qd-print-compact { line-height: 1.15; font-size: 9.5px; }
+.qd-print-compact .qd-pi-phead, .qd-print-compact .qd-pi-pmeta, .qd-print-compact .qd-pi-psum { margin-block: 2px; padding-block: 2px; }
+.qd-print-compact .qd-r58-list { gap: 2px; padding: 2px 0; }
+.qd-print-compact .qd-r58-row { padding-bottom: 1px; }
+
+/* بلوك الباركود ورمز QR المحليين (SVG) */
+.qd-print-codes { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; padding-top: 6px; border-top: 1px dashed #999; }
+.qd-print-code-item { display: flex; flex-direction: column; align-items: center; }
+.qd-print-barcode { width: 100%; max-width: 64mm; height: auto; display: block; }
+.qd-print-receipt-58 .qd-print-barcode { max-width: 48mm; }
+.qd-print-qr { width: 24mm; height: 24mm; display: block; }
+.qd-print-receipt-58 .qd-print-qr { width: 20mm; height: 20mm; }
+
+/* استوديو ملصقات الباركود والرفوف (#/inventory/labels) */
+.qd-lbl-page { display: flex; flex-direction: column; gap: var(--ds-space-4); }
+.qd-lbl-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--ds-space-3); margin-bottom: var(--ds-space-3); }
+.qd-lbl-checks { display: flex; flex-wrap: wrap; gap: var(--ds-space-4); }
+.qd-lbl-in { width: 100%; min-width: 110px; }
+.qd-lbl-preview-stage { background: var(--ds-surface-subtle); border: 1px dashed var(--ds-border); border-radius: var(--ds-radius-md); padding: var(--ds-space-4); overflow-x: auto; }
+.qd-lbl-grid { display: flex; flex-wrap: wrap; gap: 3mm; align-items: flex-start; }
+.qd-lbl-card { background: #fff; color: #000; border: 1px solid #d0d5dd; border-radius: 2px; padding: 2mm; display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; box-sizing: border-box; overflow: hidden; break-inside: avoid; page-break-inside: avoid; }
+.qd-lbl-skip { visibility: hidden; border-color: transparent; background: transparent; }
+.qd-lbl-debug-border .qd-lbl-card, .qd-lbl-debug-border .qd-lbl-skip { visibility: visible; border: 1px dashed #000; }
+.qd-lbl-co { font-size: 7.5pt; font-weight: 600; color: #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.qd-lbl-name { font-size: 8.5pt; font-weight: 700; line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.qd-lbl-unit { font-size: 7.5pt; color: #444; }
+.qd-lbl-bc-wrap { width: 100%; display: flex; justify-content: center; }
+.qd-lbl-bc { width: 100%; height: auto; max-height: 13mm; display: block; }
+.qd-lbl-nobc { font-size: 7.5pt; color: #666; padding: 2mm 0; }
+.qd-lbl-foot { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 8pt; font-weight: 700; }
+.qd-lbl-price { font-family: 'JetBrains Mono', monospace; }
+.qd-lbl-exp { font-family: 'JetBrains Mono', monospace; font-size: 7pt; color: #333; }
+.qd-lbl-shelf-price { font-family: 'JetBrains Mono', monospace; font-size: 16pt; font-weight: 800; line-height: 1.1; margin: 1mm 0; }
+
+/* مقاسات الملصقات الخمسة */
+.qd-lbl-preset-38x25 .qd-lbl-card { width: 38mm; height: 25mm; padding: 1.2mm; }
+.qd-lbl-preset-38x25 .qd-lbl-co { font-size: 6pt; }
+.qd-lbl-preset-38x25 .qd-lbl-name { font-size: 7pt; }
+.qd-lbl-preset-38x25 .qd-lbl-bc { max-height: 10mm; }
+.qd-lbl-preset-38x25 .qd-lbl-foot { font-size: 7pt; }
+.qd-lbl-preset-50x30 .qd-lbl-card { width: 50mm; height: 30mm; padding: 1.8mm; }
+.qd-lbl-preset-58x40 .qd-lbl-card { width: 58mm; height: 40mm; padding: 2.5mm; }
+.qd-lbl-preset-58x40 .qd-lbl-bc { max-height: 16mm; }
+.qd-lbl-preset-a4_24 .qd-lbl-grid { display: grid; grid-template-columns: repeat(3, 66mm); gap: 2mm; width: 204mm; margin: 0 auto; }
+.qd-lbl-preset-a4_24 .qd-lbl-card { width: 66mm; height: 34mm; }
+.qd-lbl-preset-shelf .qd-lbl-card { width: 70mm; height: 38mm; padding: 2.5mm; border-width: 1.5px; border-color: #000; }
+
+/* معايرة إزاحة طابعة الملصقات بالمليمتر عبر أصناف CSS خالصة (0 inline style) */
+.qd-lbl-ox-n5 { padding-inline-start: 0; transform: translateX(-5mm); }
+.qd-lbl-ox-n4 { transform: translateX(-4mm); }
+.qd-lbl-ox-n3 { transform: translateX(-3mm); }
+.qd-lbl-ox-n2 { transform: translateX(-2mm); }
+.qd-lbl-ox-n1 { transform: translateX(-1mm); }
+.qd-lbl-ox-p1 { transform: translateX(1mm); }
+.qd-lbl-ox-p2 { transform: translateX(2mm); }
+.qd-lbl-ox-p3 { transform: translateX(3mm); }
+.qd-lbl-ox-p4 { transform: translateX(4mm); }
+.qd-lbl-ox-p5 { transform: translateX(5mm); }
+.qd-lbl-oy-n5 { margin-top: -5mm; }
+.qd-lbl-oy-n4 { margin-top: -4mm; }
+.qd-lbl-oy-n3 { margin-top: -3mm; }
+.qd-lbl-oy-n2 { margin-top: -2mm; }
+.qd-lbl-oy-n1 { margin-top: -1mm; }
+.qd-lbl-oy-p1 { margin-top: 1mm; }
+.qd-lbl-oy-p2 { margin-top: 2mm; }
+.qd-lbl-oy-p3 { margin-top: 3mm; }
+.qd-lbl-oy-p4 { margin-top: 4mm; }
+.qd-lbl-oy-p5 { margin-top: 5mm; }
+
+@media print {
+  .qd-print-receipt-58 { width: 58mm; padding: 2.5mm; font-size: 9.5px; }
+  .qd-print-labels { width: auto; padding: 0; background: #fff; }
+  .qd-print-labels .qd-lbl-card { border-color: transparent; }
+  .qd-print-labels.qd-lbl-debug-border .qd-lbl-card,
+  .qd-print-labels.qd-lbl-debug-border .qd-lbl-skip { border: 1px dashed #000; }
+  .qd-print-labels.qd-lbl-preset-shelf .qd-lbl-card { border: 1.5px solid #000; }
+  .qd-print-labels.qd-lbl-preset-38x25 .qd-lbl-grid,
+  .qd-print-labels.qd-lbl-preset-50x30 .qd-lbl-grid,
+  .qd-print-labels.qd-lbl-preset-58x40 .qd-lbl-grid { display: block; }
+  .qd-print-labels.qd-lbl-preset-38x25 .qd-lbl-card,
+  .qd-print-labels.qd-lbl-preset-50x30 .qd-lbl-card,
+  .qd-print-labels.qd-lbl-preset-58x40 .qd-lbl-card { page-break-after: always; break-after: page; margin: 0; }
+  .qd-print-labels.qd-lbl-preset-a4_24 { width: 210mm; padding: 3mm; }
+}
+
+@media (max-width: 768px) {
+  .qd-lbl-controls { grid-template-columns: 1fr; }
+  .qd-lbl-in { font-size: 16px; min-height: 40px; }
+}

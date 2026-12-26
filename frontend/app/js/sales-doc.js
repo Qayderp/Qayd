@@ -1,4 +1,4 @@
-// طباعة فاتورة البيع الموحدة (R6-6، P27): فاتورة A4، وإيصال 80mm، وإذن تسليم بلا أسعار، بطراز print-doc.
+// طباعة فاتورة البيع الموحدة (R6-6، P27 + المرحلة 2): فاتورة A4، إيصال 80mm/58mm، إذن تسليم بلا أسعار، QR وباركود محليان.
 // غير المرحّلة تُطبع بعلامة «مسودة» ظاهرة، والإعادة من الكاشير تُطبع «نسخة رقم n».
 import { h } from './dom.js';
 import { money } from './format.js';
@@ -18,23 +18,26 @@ export function saleTotals(inv) {
   return { subtotal: net, discount: Math.round((net - total) * 1000) / 1000, total };
 }
 
-/** kind: 'a4' | 'receipt' | 'grn' (بلا أسعار). copy: رقم النسخة عند إعادة الطباعة. */
+/** kind: 'a4' | 'receipt' | 'receipt58' | 'grn' | 'qr'. copy: رقم النسخة عند إعادة الطباعة. */
 export function printSale(inv, kind = 'a4', { copy = 0 } = {}) {
   const posted = inv.status === 'posted';
   const priced = kind !== 'grn';
   const T = saleTotals(inv);
+  const store = inv.store || {};
+  const receiptKind = kind === 'receipt58' ? 'receipt58' : (kind === 'receipt' && store.receiptWidth === '58mm' ? 'receipt58' : kind);
+  const isReceipt = receiptKind === 'receipt' || receiptKind === 'receipt58';
   const name = (l) => `${l.name || '—'}${l.label ? ` · ${l.label}` : ''}`;
-  const head = !priced ? ['م', 'الصنف', 'الوحدة', 'الكمية'] : kind === 'receipt' ? ['الصنف', 'الكمية', 'السعر', 'الصافي'] : ['م', 'الصنف', 'الوحدة', 'الكمية', 'السعر', 'الخصم', 'الصافي'];
+  const head = !priced ? ['م', 'الصنف', 'الوحدة', 'الكمية'] : isReceipt ? ['الصنف', 'الكمية', 'السعر', 'الصافي'] : ['م', 'الصنف', 'الوحدة', 'الكمية', 'السعر', 'الخصم', 'الصافي'];
   const rows = (inv.lines || []).map((l, i) => (!priced ? [i + 1, name(l), l.unit, q3(l.qty)]
-    : kind === 'receipt' ? [`${name(l)} (${l.unit || ''})`, q3(l.qty), l.price == null ? '—' : money(l.price), l.net == null ? '—' : money(l.net)]
+    : isReceipt ? [`${name(l)} (${l.unit || ''})`, q3(l.qty), l.price == null ? '—' : money(l.price), l.net == null ? '—' : money(l.net)]
       : [i + 1, name(l), l.unit, q3(l.qty), l.price == null ? '—' : money(l.price), Number(l.discount) ? `${q3(l.discount)}%` : '—', l.net == null ? '—' : money(l.net)]));
-  const title = !priced ? 'إذن تسليم بضاعة' : kind === 'receipt' ? (inv.store?.name || 'إيصال بيع') : 'فاتورة بيع';
+  const title = !priced ? 'إذن تسليم بضاعة' : isReceipt ? (store.name || 'إيصال بيع') : 'فاتورة بيع';
   const meta = [['الرقم', inv.number || 'مسودة'], ['التاريخ', posted && inv.postedAt ? at(inv.postedAt) : inv.date],
-    inv.customerName ? ['الزبون', inv.customerName] : (kind === 'receipt' ? null : ['الزبون', 'زبون نقدي']),
+    inv.customerName ? ['الزبون', inv.customerName] : (isReceipt ? null : ['الزبون', 'زبون نقدي']),
     inv.registerName ? ['نقطة البيع', inv.registerName] : (inv.branchName ? ['الفرع', inv.branchName] : null),
-    inv.cashier && kind === 'receipt' ? ['الكاشير', inv.cashier] : null,
+    inv.cashier && isReceipt ? ['الكاشير', inv.cashier] : null,
     Number(inv.credit) && inv.dueDate ? ['الاستحقاق', inv.dueDate] : null,
-    inv.repName && kind !== 'receipt' ? ['المندوب', inv.repName] : null,
+    inv.repName && !isReceipt ? ['المندوب', inv.repName] : null,
     copy > 1 ? ['النسخة', `نسخة رقم ${copy}`] : null].filter(Boolean);
   const line = (k, v, strong = false) => h(strong ? 'b' : 'div', {}, `${k} ${v}`);
   const pays = posted ? (inv.payments || []).map((p) => line(PAY_METHOD[p.method] || p.method, money(p.amount))) : [];
@@ -45,26 +48,45 @@ export function printSale(inv, kind = 'a4', { copy = 0 } = {}) {
     posted && Number(inv.rounding) ? line('تقريب النقد', money(inv.rounding)) : null,
     posted && Number(inv.tendered) ? line('المدفوع نقداً', money(inv.tendered)) : null,
     posted && Number(inv.change) ? line('الباقي', money(inv.change)) : null,
-    kind === 'receipt' && inv.store?.footer ? h('p', {}, inv.store.footer) : null) : null;
-  const signs = kind === 'receipt' ? null : h('div.qd-pi-psign', {}, h('div', {}, priced ? 'توقيع الزبون: ____________' : 'المستلم: ____________'), h('div', {}, 'البائع: ____________'));
+    isReceipt && store.footer ? h('p.qd-print-footer', {}, store.footer) : null) : null;
+  const signs = isReceipt ? null : h('div.qd-pi-psign', {}, h('div', {}, priced ? 'توقيع الزبون: ____________' : 'المستلم: ____________'), h('div', {}, 'البائع: ____________'));
   // P27/التحذير 3: غير المرحّلة لا تُطبع بلا علامة «مسودة»
   const chip = posted ? (copy > 1 ? h('span.qd-chip', {}, `نسخة رقم ${copy}`) : null) : h('span.qd-chip.qd-chip-warn', {}, 'مسودة، ليست فاتورة نهائية');
-  printPurchaseDoc({ kind: kind === 'receipt' ? 'receipt' : 'a4', title, statusChip: chip, meta, head, rows, sums, signs });
+  const qrText = posted && priced && (kind === 'qr' || store.showQr !== false)
+    ? `QAYD|${store.name || ''}|${inv.number || ''}|${inv.date || ''}|${money(T.total)} ${store.currency || 'LYD'}`
+    : null;
+  const barcodeText = posted && isReceipt && inv.number && store.showBarcode !== false ? inv.number : null;
+  printPurchaseDoc({
+    kind: receiptKind === 'qr' ? 'a4' : receiptKind,
+    title,
+    headerText: isReceipt ? (store.header || null) : null,
+    statusChip: chip,
+    meta,
+    head,
+    rows,
+    sums,
+    signs,
+    qrText,
+    barcodeText,
+    paperSaving: Boolean(store.paperSaving),
+  });
 }
 
-// R6-7: المرتجع. إيصال مرتجع 80mm من الكاشير، وإشعار دائن A4 من المكتب. المسودة بعلامتها كالفاتورة.
+// R6-7: المرتجع. إيصال مرتجع 80mm/58mm من الكاشير، وإشعار دائن A4 من المكتب. المسودة بعلامتها كالفاتورة.
 export const RETURN_STATUS = SALE_STATUS;
 export const REFUND_METHOD = { cash: 'نقداً', store_credit: 'رصيد للزبون', credit: 'تخفيض الآجل' };
 
-/** kind: 'receipt' | 'a4'. copy: رقم النسخة عند إعادة الطباعة. */
+/** kind: 'receipt' | 'receipt58' | 'a4' | 'qr'. copy: رقم النسخة عند إعادة الطباعة. */
 export function printReturn(r, kind = 'receipt', { copy = 0 } = {}) {
   const posted = r.status === 'posted';
+  const store = r.store || {};
+  const receiptKind = kind === 'receipt58' ? 'receipt58' : (kind === 'receipt' && store.receiptWidth === '58mm' ? 'receipt58' : kind);
+  const receipt = receiptKind === 'receipt' || receiptKind === 'receipt58';
   const name = (l) => `${l.name || '—'}${l.label ? ` · ${l.label}` : ''}`;
-  const receipt = kind === 'receipt';
   const head = receipt ? ['الصنف', 'الكمية', 'الصافي'] : ['م', 'الصنف', 'الوحدة', 'الكمية', 'السعر', 'الصافي'];
   const rows = (r.lines || []).map((l, i) => (receipt ? [`${name(l)} (${l.unit || ''})`, q3(l.qty), l.net == null ? '—' : money(l.net)]
     : [i + 1, name(l), l.unit, q3(l.qty), l.price == null ? '—' : money(l.price), l.net == null ? '—' : money(l.net)]));
-  const title = receipt ? `${r.store?.name ? `${r.store.name} · ` : ''}إيصال مرتجع` : 'إشعار دائن: مرتجع مبيعات';
+  const title = receipt ? `${store.name ? `${store.name} · ` : ''}إيصال مرتجع` : 'إشعار دائن: مرتجع مبيعات';
   const meta = [['الرقم', r.number || 'مسودة'], ['التاريخ', posted && r.postedAt ? at(r.postedAt) : r.date],
     ['الفاتورة الأصلية', r.invoiceNumber || 'بلا فاتورة'],
     r.customerName ? ['الزبون', r.customerName] : (receipt ? null : ['الزبون', 'زبون نقدي']),
@@ -80,8 +102,25 @@ export function printReturn(r, kind = 'receipt', { copy = 0 } = {}) {
   const sums = h('div.qd-pi-psum', {},
     Number(r.discount) ? line('حصة الخصم', `−${money(r.discount)}`) : null,
     line(posted ? 'قيمة المرتجع' : 'القيمة التقديرية', `${money(r.total ?? 0)} د.ل`, true), ...refunds,
-    receipt && r.store?.footer ? h('p', {}, r.store.footer) : null);
+    receipt && store.footer ? h('p.qd-print-footer', {}, store.footer) : null);
   const signs = receipt ? null : h('div.qd-pi-psign', {}, h('div', {}, 'توقيع الزبون: ____________'), h('div', {}, 'المستلم: ____________'));
   const chip = posted ? (copy > 1 ? h('span.qd-chip', {}, `نسخة رقم ${copy}`) : null) : h('span.qd-chip.qd-chip-warn', {}, 'مسودة، ليست إشعاراً نهائياً');
-  printPurchaseDoc({ kind: receipt ? 'receipt' : 'a4', title, statusChip: chip, meta, head, rows, sums, signs });
+  const qrText = posted && (kind === 'qr' || store.showQr !== false)
+    ? `QAYD-RET|${store.name || ''}|${r.number || ''}|${r.date || ''}|${money(r.total ?? 0)} ${store.currency || 'LYD'}`
+    : null;
+  const barcodeText = posted && receipt && r.number && store.showBarcode !== false ? r.number : null;
+  printPurchaseDoc({
+    kind: receiptKind === 'qr' ? 'a4' : receiptKind,
+    title,
+    headerText: receipt ? (store.header || null) : null,
+    statusChip: chip,
+    meta,
+    head,
+    rows,
+    sums,
+    signs,
+    qrText,
+    barcodeText,
+    paperSaving: Boolean(store.paperSaving),
+  });
 }

@@ -57,6 +57,7 @@ export const TABS = [
       { key: 'inventory-transfers', label: 'المناقلة بين المخازن', path: '#/inventory/transfers', page: 'transfers', permissions: ['inventory.view'] },
       { key: 'inventory-requests', label: 'الطلب من فرع', path: '#/inventory/requests', page: 'requests', permissions: ['stock_requests.create', 'stock_requests.respond'] },
       { key: 'inventory-counts', label: 'الجرد', path: '#/inventory/counts', page: 'counts', permissions: ['audit.count', 'audit.approve'] },
+      { key: 'inventory-labels', label: 'ملصقات الباركود', path: '#/inventory/labels', page: 'barcode-labels', permissions: ['catalog.view', 'inventory.view'] },
       { key: 'inventory-tracking', label: 'الدفعات والسيريال', path: '#/inventory/tracking', page: 'tracking', permissions: ['inventory.view'] },
       { key: 'inventory-inspection', label: 'فحص المرتجعات', path: '#/inventory/inspection', page: 'returns-inspection', permissions: ['returns.inspect'] },
       { key: 'inventory-writedown', label: 'تخفيض القيمة', path: '#/inventory/writedown', page: 'writedown', permissions: ['inventory.adjust'] },

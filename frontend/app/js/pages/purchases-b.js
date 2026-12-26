@@ -18,6 +18,7 @@ import { accountingError } from '../labels.js';
 import { icon } from '../icons.js';
 import { money, dateOnly, dateTime } from '../format.js';
 import { printPurchaseDoc, printMenuItems } from '../print-doc.js';
+import { labelHandoff } from './barcode-labels.js';
 import { base, loadWarehouses, loadAll, today, qty, num } from './inventory-common.js';
 import { searchBar, query, treasuryOptions } from './finance-common.js';
 
@@ -396,6 +397,7 @@ registerPage('purchase-receipts', (container) => {
           h('div.qd-pi-tools', {},
             doc.order ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => { window.location.hash = `#/purchases/orders?open=${doc.order}`; } } }, 'فتح أمر الشراء') : null,
             menuButton(h('span', {}, icon('printer', { size: 16 }), ' طباعة ▾'), printItems, { aria: 'طباعة' }),
+            doc.lines.length ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => { labelHandoff.items = doc.lines.map((l) => ({ id: l.variant, name: l.name, barcode: l.barcode || l.sku || '', sku: l.sku || '', unit: l.unit || '', price: l.price ?? null, copies: Math.max(1, Math.round(Number(l.qty) || 1)) })); window.location.hash = '#/inventory/labels'; } } }, 'ملصقات الباركود') : null,
             ...actions)),
         h('div.qd-pi-hdr', {},
           field('المورد *', h('select', { disabled: ro || Boolean(doc.order), 'aria-label': 'المورد', on: { change: (e) => { doc.supplier = e.target.value; paint(); } } },

@@ -2,6 +2,7 @@
 import './placeholder.js';
 import './home.js';
 import './print-test.js';
+import './barcode-labels.js';
 import './branches.js';
 import './warehouses.js';
 import './products.js';

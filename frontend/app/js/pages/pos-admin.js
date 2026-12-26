@@ -191,10 +191,20 @@ registerPage('pos-settings', (container) => {
     const sel = (k, label, opts) => h('label.qd-inv-field', {}, h('span', {}, label), h('select', { disabled: !canEdit, 'aria-label': label, on: { change: (e) => { s[k] = opts.find(([v]) => String(v) === e.target.value)[0]; } } },
       ...opts.map(([v, l]) => h('option', { value: String(v), selected: String(s[k]) === String(v) }, l))));
     const chk = (k, label) => h('label.qp-check', {}, h('input', { type: 'checkbox', checked: Boolean(s[k]), disabled: !canEdit, on: { change: (e) => { s[k] = e.target.checked; } } }), label);
+    const txtIn = (k, label, placeholder) => h('label.qd-inv-field', {}, h('span', {}, label), h('input', { type: 'text', maxlength: '200', placeholder, disabled: !canEdit, value: s[k] || '', 'aria-label': label,
+      on: { input: (e) => { const v = e.target.value.trim(); s[k] = v ? v : null; } } }));
     const save = async () => {
-      const keys = ['discount_max_pct', 'cash_difference_max', 'approve_cash_difference_max', 'approve_discount_max_pct', 'rounding_step', 'rounding_mode', 'scale_enabled', 'scale_weight_prefix', 'scale_price_prefix', 'scale_plu_digits', 'scale_divisor', 'product_view', 'scan_sound'];
+      const keys = [
+        'discount_max_pct', 'cash_difference_max', 'approve_cash_difference_max', 'approve_discount_max_pct',
+        'rounding_step', 'rounding_mode', 'scale_enabled', 'scale_weight_prefix', 'scale_price_prefix',
+        'scale_plu_digits', 'scale_divisor', 'product_view', 'scan_sound',
+        'print_on_checkout', 'receipt_width', 'receipt_header', 'receipt_footer', 'receipt_show_qr',
+        'receipt_show_barcode', 'receipt_paper_saving', 'label_preset', 'label_offset_x_mm',
+        'label_offset_y_mm', 'label_show_price', 'label_show_company',
+      ];
+      const nullable = new Set(['rounding_step', 'receipt_header', 'receipt_footer']);
       const payload = {};
-      for (const k of keys) if (s[k] !== undefined && !(s[k] === null && k !== 'rounding_step')) payload[k] = s[k];
+      for (const k of keys) if (s[k] !== undefined && !(s[k] === null && !nullable.has(k))) payload[k] = s[k];
       if (await run('pos.set_settings', payload, { msg })) { toast('حُفظت الإعدادات', { kind: 'success' }); load(); }
     };
     mount(box, [
@@ -214,6 +224,22 @@ registerPage('pos-settings', (container) => {
         canEdit ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => setPlu() } }, 'رمز الميزان لصنف') : null),
       h('section.qd-card.qp-card-pad', {}, h('h2', {}, 'شاشة الكاشير'),
         h('div.qp-grid2', {}, sel('product_view', 'عرض الأصناف الافتراضي', [['compact', 'مضغوط بلا صور'], ['images', 'بالصور']]), chk('scan_sound', 'صوت عند المسح'))),
+      h('section.qd-card.qp-card-pad', {}, h('h2', {}, 'قالب الإيصال الحراري وملصقات الباركود'),
+        h('p.qd-muted', {}, 'تُطبَّق تلقائياً على إيصالات الكاشير والمرتجع وتقرير Z وشاشة طباعة الملصقات.'),
+        h('div.qp-grid2', {},
+          sel('receipt_width', 'عرض ورق الإيصال', [['80mm', '80mm (قياسي)'], ['58mm', '58mm (مدمج)']]),
+          sel('label_preset', 'مقاس الملصقات الافتراضي', [['38x25', '38×25mm حراري'], ['50x30', '50×30mm حراري'], ['58x40', '58×40mm حراري'], ['a4_24', 'ورقة A4 مقسّمة (24 ملصق)'], ['shelf', 'بطاقة سعر رف']]),
+          txtIn('receipt_header', 'ترويسة الإيصال (العنوان / الهاتف)', 'طرابلس — هاتف 091xxxxxxx'),
+          txtIn('receipt_footer', 'تذييل الإيصال (رسالة الشكر / الاسترجاع)', 'شكراً لتسوقكم — الاستبدال خلال 7 أيام'),
+          numIn('label_offset_x_mm', 'إزاحة طابعة الملصقات أفقياً', 'مم'),
+          numIn('label_offset_y_mm', 'إزاحة طابعة الملصقات عمودياً', 'مم')),
+        h('div.qp-grid2', {},
+          chk('print_on_checkout', 'طباعة الإيصال تلقائياً بعد إتمام البيع'),
+          chk('receipt_show_qr', 'إظهار رمز QR على الإيصال والفاتورة'),
+          chk('receipt_show_barcode', 'إظهار باركود رقم الفاتورة أسفل الإيصال'),
+          chk('receipt_paper_saving', 'وضع توفير الورق الحراري (مسافات مضغوطة)'),
+          chk('label_show_price', 'إظهار السعر على ملصق الباركود'),
+          chk('label_show_company', 'إظهار اسم الشركة على ملصق الباركود'))),
       msg,
       canEdit ? h('div.qd-modal-actions', {}, h('button.qd-btn-primary', { type: 'button', on: { click: save } }, 'احفظ الإعدادات')) : null,
       groupsCard(),

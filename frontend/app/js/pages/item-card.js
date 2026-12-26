@@ -11,6 +11,7 @@ import { icon } from '../icons.js';
 import { money } from '../format.js';
 import { base, trackingChip, qty, num, loadAll } from './inventory-common.js';
 import { handoff } from './movements.js';
+import { labelHandoff } from './barcode-labels.js';
 
 const TABS = [['basic', 'البيانات الأساسية'], ['var', 'المتغيرات'], ['uom', 'الوحدات والتعبئة'], ['cf', 'الحقول المخصصة'], ['stock', 'المخزون والتسعير']];
 const KIND = { goods: 'بضاعة', material: 'خامة', service: 'خدمة' };
@@ -170,7 +171,13 @@ export async function renderItemCard(page, id, { onBack, canManage = false, tab 
           p.category ? h('span', {}, p.category) : null, p.brand ? h('span', {}, p.brand) : null,
           h('span', {}, (p.options || []).length ? `${vs} متغيرات` : 'بلا متغيرات'), h('span', {}, `الأساسية ${p.base_unit}`),
           trackingChip(p.tracking?.kind, { expiry: p.tracking?.expiry, service }))),
-      service ? null : h('button.qd-btn-secondary', { type: 'button', on: { click: () => { handoff.product = p; navigate('#/inventory/movements'); } } }, 'حركة الصنف'));
+      h('div.qd-row-actions', {},
+        h('button.qd-btn-secondary', { type: 'button', on: { click: () => {
+          const v0 = (p.variants || []).find((v) => v.status === 'active') || (p.variants || [])[0] || {};
+          labelHandoff.items = [{ id: v0.id || p.id, name: p.name, barcode: v0.barcode || p.barcode || p.code || '', sku: v0.sku || p.code || '', unit: p.base_unit || '', price: v0.sell_price ?? p.sell_price ?? null, copies: 1 }];
+          navigate('#/inventory/labels');
+        } } }, icon('printer', { size: 15 }), ' طباعة ملصق'),
+        service ? null : h('button.qd-btn-secondary', { type: 'button', on: { click: () => { handoff.product = p; navigate('#/inventory/movements'); } } }, 'حركة الصنف')));
   }
 
   function tabsBar() {

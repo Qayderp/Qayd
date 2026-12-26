@@ -1604,13 +1604,13 @@ class Terminal {
     mount(host, h('div.qd-card.qp-card-pad', {}, h('h2', {}, `${s.status === 'pending' ? 'سُلّم العد، والفرق بانتظار المشرف' : 'أُغلقت الوردية'} `, h('span', { dir: 'ltr' }, s.number)),
       h('div.qp-res', {}, h('div', {}, h('span', {}, 'المتوقع'), h('b', {}, s.expected === null ? '—' : money(s.expected))), h('div', {}, h('span', {}, 'المعدود'), h('b', {}, money(s.counted))),
         h(`div.${d < 0 ? 'short' : d > 0 ? 'over' : 'zero'}`, {}, h('span', {}, d < 0 ? 'عجز' : d > 0 ? 'زيادة' : 'لا فرق'), h('b', {}, money(Math.abs(d))))),
-      h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => printZ(z, this.st.drawer?.register?.name) } }, icon('printer', { size: 16 }), ' تقرير الإغلاق 80mm'),
+      h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => printZ(z, this.st.drawer?.register?.name, this.st.settings) } }, icon('printer', { size: 16 }), ` تقرير الإغلاق ${this.st.settings?.receipt_width === '58mm' ? '58mm' : '80mm'}`),
         h('button.qd-btn-primary', { type: 'button', on: { click: () => { this.st.lastClosed = null; this.paintShift(); } } }, 'وردية جديدة'))));
   }
 }
 
 /** تقرير Z بطراز الطباعة الموحد (إيصال 80mm). */
-export function printZ(z, registerName) {
+export function printZ(z, registerName, settings = null) {
   const s = z.shift;
   const d = Number(s.difference || 0);
   // R6-6: المبيعات بأرجلها والتقريب الفعلي من فواتير الوردية المرحّلة (لا صفر ثابت)، وأحداث الدرج وإعادة الطباعة
@@ -1621,7 +1621,7 @@ export function printZ(z, registerName) {
     Number(s.openingDifference) ? ['فرق الافتتاح', money(s.openingDifference)] : null,
     ['المتوقع', s.expected === null ? '—' : money(s.expected)], ['المعدود', money(s.counted)], [d < 0 ? 'عجز' : d > 0 ? 'زيادة' : 'الفرق', money(Math.abs(d))],
     ['فتح الدرج بلا بيع', String(s.drawerOpens || 0)], ['إعادة طباعة إيصال', String(s.reprints || 0)]].filter(Boolean);
-  printPurchaseDoc({ kind: 'receipt', title: 'تقرير إغلاق الوردية', meta: [['الوردية', s.number], ['نقطة البيع', registerName || '—'], ['الكاشير', s.openedBy?.name || '—'],
+  printPurchaseDoc({ kind: settings?.receipt_width === '58mm' ? 'receipt58' : 'receipt', paperSaving: Boolean(settings?.receipt_paper_saving), title: 'تقرير إغلاق الوردية', meta: [['الوردية', s.number], ['نقطة البيع', registerName || '—'], ['الكاشير', s.openedBy?.name || '—'],
     ['الفتح', s.openedAt ? new Date(s.openedAt).toLocaleString('ar-LY', { timeZone: 'Africa/Tripoli' }) : '—'], ['الإغلاق', s.closedAt ? new Date(s.closedAt).toLocaleString('ar-LY', { timeZone: 'Africa/Tripoli' }) : '—']],
   head: ['البند', 'المبلغ'], rows, signs: h('p', {}, 'توقيع الكاشير ............') });
 }
