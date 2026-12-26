@@ -1248,3 +1248,181 @@ dialog.qd-dialog .qd-dialog-panel {
   .qd-lbl-controls { grid-template-columns: 1fr; }
   .qd-lbl-in { font-size: 16px; min-height: 40px; }
 }
+
+/* ==================== المسار الثاني (0134): جرد المخزون الاحترافي ==================== */
+.qd-cnt-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.qd-cnt-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.qd-cnt-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--ds-border);
+  border-radius: 10px;
+  background: var(--ds-surface-2, var(--ds-surface));
+}
+.qd-cnt-prog {
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: 99px;
+  overflow: hidden;
+  accent-color: var(--ds-accent);
+}
+.qd-cnt-list-prog {
+  min-width: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.qd-cnt-zone {
+  background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+  color: var(--ds-accent);
+}
+.qd-cnt-badge-var { color: var(--ds-warn, #b45309); font-weight: 600; }
+.qd-cnt-badge-rec { color: var(--ds-danger, #b91c1c); font-weight: 700; }
+.qd-cnt-scanbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px;
+  margin: 10px 0;
+  border: 1px dashed var(--ds-accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ds-accent) 5%, transparent);
+}
+.qd-cnt-scan-in {
+  flex: 1 1 240px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-family: var(--ds-font-mono);
+  font-size: 16px;
+}
+.qd-cnt-scanmode, .qd-cnt-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.qd-cnt-filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+.qd-cnt-tab {
+  min-height: 36px;
+  padding: 6px 11px;
+  border: 1px solid var(--ds-border);
+  border-radius: 999px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  cursor: pointer;
+  font-size: 13px;
+}
+.qd-cnt-tab-active {
+  background: var(--ds-accent);
+  border-color: var(--ds-accent);
+  color: #fff;
+}
+.qd-cnt-search {
+  flex: 0 1 260px;
+  min-width: 0;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-size: 14px;
+}
+.qd-cnt-reason {
+  min-width: 115px;
+  max-width: 150px;
+  padding: 6px 8px;
+  border: 1px solid var(--ds-border);
+  border-radius: 6px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-size: 13px;
+}
+.qd-cnt-row-recount {
+  background: color-mix(in srgb, var(--ds-danger, #dc2626) 9%, transparent);
+}
+.qd-cnt-row-flash {
+  background: color-mix(in srgb, var(--ds-success, #16a34a) 11%, transparent);
+}
+.qd-cnt-note {
+  font-size: 12px;
+  color: var(--ds-danger, #b91c1c);
+  margin-top: 2px;
+}
+.qd-pos { color: var(--ds-success, #15803d); }
+.qd-chip-danger {
+  background: color-mix(in srgb, var(--ds-danger, #dc2626) 15%, transparent);
+  color: var(--ds-danger, #b91c1c);
+}
+.qd-cnt-print-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 12px;
+  border-bottom: 2px solid #111;
+  padding-bottom: 10px;
+}
+.qd-cnt-print-qr svg { width: 92px; height: 92px; }
+.qd-cnt-print-tot {
+  margin-top: 12px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.qd-cnt-sigs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-top: 28px;
+  padding-top: 14px;
+  border-top: 1px dashed #666;
+}
+.qd-cnt-sig {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .qd-cnt-form-grid { grid-template-columns: 1fr; }
+  .qd-cnt-search, .qd-cnt-reason, .qd-cnt-scan-in { font-size: 16px; }
+  .qd-cnt-tab { min-height: 40px; }
+  .qd-cnt-search { flex: 1 1 100%; }
+}
+.qd-cnt-print-head h1 {
+  font-size: 16pt;
+  line-height: 1.35;
+  margin: 0 0 6px;
+}
+.qd-cnt-print-sheet td[dir="ltr"] {
+  white-space: nowrap;
+}
+.qd-cnt-scan-in::placeholder {
+  direction: rtl;
+  text-align: right;
+  font-family: var(--ds-font-sans, inherit);
+}
