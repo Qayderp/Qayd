@@ -11,6 +11,7 @@ import { icon } from '../icons.js';
 import { money } from '../format.js';
 import { toast } from '../components/toast.js';
 import { openDialog } from '../components/dialog.js';
+import { openCameraScanner } from '../components/camera-scanner.js';
 import { unknownOutcomeNotice } from '../components/form.js';
 import { printPurchaseDoc } from '../print-doc.js';
 import { printSale } from '../sales-doc.js';
@@ -410,6 +411,7 @@ class Terminal {
     mount(this.catEl, [
       h('div.qp-srow', {},
         h('label.qp-scan', {}, icon('search', { size: 20 }), this.scanIn, h('kbd', {}, 'F2')),
+        h('button.qp-cam-btn', { type: 'button', title: 'مسح الباركود بالكاميرا', 'aria-label': 'مسح الباركود بالكاميرا', on: { click: () => this.openCameraScan() } }, 'كاميرا'),
         h('div.qp-vtog', { role: 'group', 'aria-label': 'طريقة عرض الأصناف' },
           h(`button${im ? '' : '.on'}`, { type: 'button', 'aria-pressed': im ? 'false' : 'true', title: 'عرض مضغوط بلا صور', 'aria-label': 'عرض مضغوط', on: { click: () => this.setView('compact') } }, icon('layers', { size: 19 })),
           h(`button${im ? '.on' : ''}`, { type: 'button', 'aria-pressed': im ? 'true' : 'false', title: 'عرض بالصور', 'aria-label': 'عرض بالصور', on: { click: () => this.setView('images') } }, icon('package', { size: 19 })))),
@@ -955,6 +957,14 @@ class Terminal {
       };
       paint();
     }).then((v) => v || null);
+  }
+
+  openCameraScan() {
+    openCameraScanner({
+      title: 'مسح باركود البيع بالكاميرا',
+      continuous: true,
+      onScan: (code) => this.entry(code),
+    });
   }
 
   // ── المسح والإدخال (P34) ──

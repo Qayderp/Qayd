@@ -12,6 +12,7 @@ import { toast } from '../components/toast.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
 import { pickItems } from '../components/item-picker.js';
 import { scanDialog, reasonDialog, fromItem } from '../components/doc-lines.js';
+import { openCameraScanner } from '../components/camera-scanner.js';
 import { printSheetA4 } from '../print.js';
 import { qrSvg } from '../qr-svg.js';
 import { base, loadAll, loadWarehouses, qty, num, trackingChip, STATUS_WORDS } from './inventory-common.js';
@@ -344,7 +345,7 @@ registerPage('counts', (container) => {
 
     if (!line) {
       toast(`الرمز «${rawCode.trim()}» غير موجود في هذه الجلسة.`, { kind: 'error' });
-      scanInput.select();
+      scanInput?.select?.();
       return;
     }
 
@@ -373,7 +374,7 @@ registerPage('counts', (container) => {
         line.recount_requested = false;
         line.edit = null;
         toast(`✓ ${line.name} — المعدود الآن: ${qty(nextQty)}`, { kind: 'success' });
-        scanInput.value = '';
+        if (scanInput) scanInput.value = '';
         paint();
         const nextScan = page.querySelector('.qd-cnt-scan-in');
         if (nextScan) nextScan.focus();
@@ -483,9 +484,10 @@ registerPage('counts', (container) => {
             h('span.qd-muted.qd-inv-sub', {}, st.recounts ? `${st.recounts} بانتظار إعادة العدّ` : `${POLICY[ses.policy] || ''} · ${SCOPE[ses.scope] || ''}`)) : null,
         ),
 
-        // شريط المسح التراكمي بالباركود
+        // شريط المسح التراكمي بالباركود + كاميرا الجوال
         open && canCount ? h('div.qd-cnt-scanbar', {},
           scanInput,
+          h('button.qd-btn-primary.qd-cam-trigger', { type: 'button', 'aria-label': 'مسح الباركود بالكاميرا', on: { click: () => openCameraScanner({ title: 'مسح باركود الجرد بالكاميرا', continuous: scanMode === 'add', onScan: (code) => handleScan(code, page.querySelector('.qd-cnt-scan-in')) }) } }, 'مسح بالكاميرا'),
           h('div.qd-cnt-scanmode', {},
             h(`button.qd-cnt-tab${scanMode === 'add' ? '.qd-cnt-tab-active' : ''}`, { type: 'button', on: { click: () => { scanMode = 'add'; paint(); } } }, 'مسح تراكمي (+1)'),
             h(`button.qd-cnt-tab${scanMode === 'focus' ? '.qd-cnt-tab-active' : ''}`, { type: 'button', on: { click: () => { scanMode = 'focus'; paint(); } } }, 'انتقال للصنف'))) : null,

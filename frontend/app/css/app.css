@@ -1426,3 +1426,139 @@ dialog.qd-dialog .qd-dialog-panel {
   text-align: right;
   font-family: var(--ds-font-sans, inherit);
 }
+
+/* ==================== ماسح الباركود بالكاميرا (محلي 100%) ==================== */
+.qd-cam-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.qd-cam-head h2 { margin: 0; font-size: 1.08rem; }
+.qd-cam-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 320px;
+  background: #0b1220;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.qd-cam-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.qd-cam-frame {
+  position: absolute;
+  inset: 18% 10%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 10px;
+  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.qd-cam-frame.qd-cam-hit {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 999px rgba(22, 163, 74, 0.25);
+}
+.qd-cam-laser {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 50%;
+  height: 2px;
+  background: #ef4444;
+  opacity: 0.9;
+}
+.qd-cam-hit-pill {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #15803d;
+  color: #fff;
+  font-family: var(--ds-font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.qd-cam-status {
+  margin: 8px 0;
+  font-size: 13px;
+  color: var(--ds-muted);
+  text-align: center;
+}
+.qd-cam-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+.qd-cam-file-btn {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.qd-cam-file {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+.qd-cam-manual {
+  margin-top: 6px;
+}
+.qd-cam-manual-in {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-family: var(--ds-font-mono);
+  font-size: 16px;
+}
+.qd-cam-manual-in::placeholder {
+  direction: rtl;
+  text-align: right;
+  font-family: var(--ds-font-sans, inherit);
+}
+.qd-cam-trigger {
+  min-height: 40px;
+  white-space: nowrap;
+}
+.qp-cam-btn {
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--ds-accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ds-accent) 12%, var(--ds-surface));
+  color: var(--ds-accent);
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.qp-cam-btn:hover {
+  background: var(--ds-accent);
+  color: #fff;
+}
+@media (max-width: 640px) {
+  .qd-cam-controls button, .qd-cam-file-btn { min-height: 40px; }
+}
+
+.qd-cam-hit-pill:empty, .qd-cam-hit-pill[hidden] { display: none; }
