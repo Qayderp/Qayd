@@ -167,18 +167,36 @@ function renderShell() {
   // أقسام التبويب الحالي (وُجد في R6-0 T9: لم يكن في الواجهة طريق لغير القسم الأول من كل تبويب،
   // فـ«الفروع» و«المخازن» و«دليل الحسابات» لا تُفتح إلا بكتابة الرابط).
   const sectionNavEl = h('nav.qd-section-tabs', { 'aria-label': 'الأقسام' });
+  const sectionPrevBtn = h('button.qd-section-arrow', {
+    type: 'button', 'aria-label': 'تمرير لليمين',
+    on: { click: () => sectionNavEl.scrollBy({ left: 200, behavior: 'smooth' }) },
+  }, '›');
+  const sectionNextBtn = h('button.qd-section-arrow', {
+    type: 'button', 'aria-label': 'تمرير لليسار',
+    on: { click: () => sectionNavEl.scrollBy({ left: -200, behavior: 'smooth' }) },
+  }, '‹');
+  const sectionWrapEl = h('div.qd-section-tabs-wrap', {}, sectionPrevBtn, sectionNavEl, sectionNextBtn);
   const pageEl = h('div.qd-page-host');
-  const contentEl = h('main.qd-content', { id: 'qd-main' }, sectionNavEl, pageEl);
+  const contentEl = h('main.qd-content', { id: 'qd-main' }, sectionWrapEl, pageEl);
+
+  function syncSectionArrows() {
+    const over = sectionNavEl.scrollWidth > sectionNavEl.clientWidth + 6;
+    sectionPrevBtn.hidden = !over;
+    sectionNextBtn.hidden = !over;
+  }
 
   function paintSections() {
     const tab = TABS.find((t) => t.key === activeTabKey);
     const sections = tab ? visibleSections(tab) : [];
-    sectionNavEl.hidden = sections.length < 2;
-    sectionNavEl.replaceChildren(...(sections.length < 2 ? [] : sections.map((s) => h(`a.qd-section-tab${s.path === activePath ? '.active' : ''}`, {
+    const hide = sections.length < 2;
+    sectionNavEl.hidden = hide;
+    sectionWrapEl.hidden = hide;
+    sectionNavEl.replaceChildren(...(hide ? [] : sections.map((s) => h(`a.qd-section-tab${s.path === activePath ? '.active' : ''}`, {
       href: s.path,
       'aria-current': s.path === activePath ? 'page' : null,
     }, s.label))), ...(tab?.quick && sections.length > 1 && hasAny(tab.quick.permissions) ? [h('a.qd-section-tab.qd-section-quick', { href: tab.quick.path }, tab.quick.label)] : []));
     sectionNavEl.querySelector('.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    requestAnimationFrame(syncSectionArrows);
   }
 
   // الشريط السفلي يتسع لخمسة: إن زادت التبويبات يُعرض أول أربعة و«المزيد» يفتح الباقي في نافذة.
@@ -202,8 +220,23 @@ function renderShell() {
     }, icon('menu'), h('span', {}, 'المزيد'));
   }
 
+  function sidebarTabNode(t) {
+    const btn = tabButton(t, activeTabKey);
+    const secs = t.key === activeTabKey ? visibleSections(t) : [];
+    if (secs.length < 2) return btn;
+    return h('div.qd-nav-group.open', {},
+      btn,
+      h('div.qd-sidebar-sub', { 'aria-label': `أقسام ${t.label}` },
+        ...secs.map((sec) => h(`a.qd-sub-link${sec.path === activePath ? '.active' : ''}`, {
+          href: sec.path,
+          'aria-current': sec.path === activePath ? 'page' : null,
+        }, sec.label))
+      )
+    );
+  }
+
   function paintNav() {
-    sidebarEl.replaceChildren(...visibleTabs.map((t) => tabButton(t, activeTabKey)));
+    sidebarEl.replaceChildren(...visibleTabs.map((t) => sidebarTabNode(t)));
     bottomNavEl.replaceChildren(...(visibleTabs.length > 5
       ? [...visibleTabs.slice(0, 4).map((t) => tabButton(t, activeTabKey)), moreButton()]
       : visibleTabs.map((t) => tabButton(t, activeTabKey))));
