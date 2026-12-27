@@ -123,6 +123,7 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   const vals = (await app.su.query('SELECT id FROM app.attribute_values WHERE definition_id = $1 ORDER BY position, id', [attr.id])).rows.map((x) => x.id);
   const prod = await run(boss, 'catalog.create_product', { kind: 'goods', name: 'قميص', category: cat.id, unit: 'قطعة', price: 10, options: [attr.id], variants: [{ values: [vals[0]] }] }, { action: 'product_created', entity: 'product' });
   await run(boss, 'catalog.update_product', { product: prod.id, name: 'قميص', category: cat.id, price: 12, status: 'active' }, { action: 'product_updated', entity: 'product', expected: 1 });
+  await run(boss, 'catalog.set_product_image', { product: prod.id, image_url: `/api/v2/media/products/${ID.company(1)}/${prod.id}-0123456789abcdef.webp` }, { action: 'product_updated', entity: 'product', replayable: false });
   await run(boss, 'catalog.add_variants', { product: prod.id, variants: [{ values: [vals[1]] }] }, { action: 'product_variants_added', entity: 'product' });
   const [v1, v2] = await Promise.all(vals.map(async (x) => (await app.su.query('SELECT id FROM app.product_variants WHERE combo_key = $1', [x])).rows[0].id));
   await run(boss, 'catalog.update_variant', { variant: v1, price: 11, status: 'active' }, { action: 'variant_updated', entity: 'product_variant', expected: 1 });
@@ -263,6 +264,7 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   await run(boss, 'request_drafts.delete', { draft: rd2.id, version: 1 }, { action: 'stock_draft_deleted', entity: 'stock_draft' });
   const cnt = await run(boss, 'counts.start', { warehouse: W, policy: 'live', scope: 'warehouse' }, { action: 'count_started', entity: 'count' });
   await run(boss, 'counts.record', { session: cnt.id, lines: [{ variant: v2, qty: 4 }] }, { action: 'count_recorded', entity: 'count' });
+  await run(boss, 'counts.request_recount', { session: cnt.id, variants: [v2], note: 'إعادة عد C1' }, { action: 'count_recount_requested', entity: 'count' });
   await run(boss, 'counts.approve', { session: cnt.id, reason: 'اعتماد جرد' }, { action: 'count_approved', entity: 'count' });
   const cnt2 = await run(boss, 'counts.start', { warehouse: W, policy: 'freeze', scope: 'warehouse' }, { action: 'count_started', entity: 'count' });
   await run(boss, 'counts.cancel', { session: cnt2.id, reason: 'إلغاء جرد' }, { action: 'count_cancelled', entity: 'count' });
@@ -645,8 +647,8 @@ test('C2 مخطط صارم: حقل مجهول أو ناقص أو من نوع خ�
         if (Array.isArray(v) && v.length === 0 && ['grants', 'permissions', 'limits', 'values', 'options', 'components', 'currencies', 'groups'].includes(k)) continue; // قائمة فارغة سليمة (R6-4C: + currencies، R6-5: + groups تمسح المجموعات)
         if (type === 'receivables.set_allowance' && k === 'target' && v === 0) continue; // مخصص صفري هدف سليم
         if (type === 'returns.set_policy' && v === 0) continue; // R6-7: مهلة صفرية (لا مرتجع ولا استبدال بعد يوم البيع) قيمة سليمة
-        if (type === 'pos.set_settings' && (v === 0 || v === true)) continue; // R6-5: حد صفري (لا خصم ولا فرق) وعلَم مفعَّل قيمتان سليمتان
-        if (type === 'pos.set_settings' && k === 'receipt_footer' && typeof v === 'string' && v.length < 100 && !/[\p{Cc}\p{Cs}]/u.test(v)) continue; // R6-6: تذييل الإيصال نص حر يُطبع كما كتبه المدير
+        if (type === 'pos.set_settings' && (v === 0 || v === true || (v === -1 && ['label_offset_x_mm', 'label_offset_y_mm'].includes(k)))) continue; // R6-5: حد صفري (لا خصم ولا فرق) وعلَم مفعَّل قيمتان سليمتان
+        if (type === 'pos.set_settings' && ['receipt_footer', 'receipt_header'].includes(k) && typeof v === 'string' && v.length < 100 && !/[\p{Cc}\p{Cs}]/u.test(v)) continue; // R6-6: تذييل الإيصال نص حر يُطبع كما كتبه المدير
         if (type.startsWith('ai.') && ((typeof v === 'string' && !/[\p{Cc}\p{Cs}]/u.test(v) && ((v.length < 100 && ['model', 'fallback_model', 'base_url', 'fallback_base_url', 'provider', 'error_code', 'entity_type'].includes(k)) || ['api_key_enc', 'fallback_api_key_enc', 'question_masked'].includes(k))) || (v === true && ['enabled', 'clear_key', 'clear_fallback_key', 'voice_enabled'].includes(k)) || (v === 0 && ['guardrail_ms', 'tool_ms', 'llm_ms', 'tokens_in', 'tokens_out'].includes(k)) || (Array.isArray(v) && v.length === 0 && k === 'tools_used') || (v && typeof v === 'object' && !Array.isArray(v) && ['payload', 'preview'].includes(k)))) continue;
         const r = await send({ ...good(type), [k]: v });
         assert.ok([403, 404, 409, 422].includes(r.status), `${type} ${k} ${JSON.stringify(v)}: ${r.status} ${r.text}`);

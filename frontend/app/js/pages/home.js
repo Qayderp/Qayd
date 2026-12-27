@@ -21,7 +21,7 @@ function todayIso() {
 const SHORTCUTS = [
   { href: '#/pos', icon: 'store', title: 'نقطة البيع (الكاشير)', desc: 'فتح شاشة الكاشير، البيع السريع، وإدارة الوردية.', perms: ['pos.sell', 'pos.view'] },
   { href: '#/sales/orders', icon: 'shopping-bag', title: 'الطلبات والتوصيل', desc: 'متابعة الطلبات، العربون، التجهيز، والشحن.', perms: ['reservations.view', 'orders.view', 'shipments.dispatch', 'shipments.deliver'] },
-  { href: '#/sales/remittances', icon: 'wallet', title: 'التوريد والتسوية', desc: 'تسوية كشوف المناديب وشركات التوصيل (COD).', perms: ['courier.remittance.record', 'courier.remittance.settle', 'courier.remittance.resolve', 'logistics.settle'] },
+  { href: '#/sales/remittances', icon: 'wallet', title: 'التوريد والتسوية', desc: 'تسوية كشوف المناديب وشركات التوصيل (الدفع عند الاستلام).', perms: ['courier.remittance.record', 'courier.remittance.settle', 'courier.remittance.resolve', 'logistics.settle'] },
   { href: '#/sales/invoices', icon: 'receipt', title: 'فواتير البيع', desc: 'إصدار ومراجعة فواتير البيع وتحصيل الذمم.', perms: ['sales.view', 'sales.create', 'sales.post'] },
   { href: '#/purchases/orders', icon: 'truck', title: 'أوامر الشراء', desc: 'إدارة المشتريات وطلبات التوريد من الموردين.', perms: ['procurement.order', 'procurement.view'] },
   { href: '#/purchases/receipts', icon: 'package', title: 'أذونات الاستلام', desc: 'استلام البضاعة الواردة ومطابقة الكميات بالمخزن.', perms: ['procurement.receive'], hideIf: ['procurement.order'] },

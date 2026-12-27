@@ -157,7 +157,7 @@ async function runDailyCloseAudit(cid, baseCurrency) {
           order: 4,
           id: 'cod',
           icon: 'truck',
-          title: 'توريد شركات التوصيل (COD)',
+          title: 'توريد شركات التوصيل (الدفع عند الاستلام)',
           status: ok ? 'ok' : 'warn',
           statusLabel: ok ? 'مسوّى' : `${int(n)} استثناء`,
           detail: ok ? 'لا توجد فروقات أو استثناءات تحصيل معلّقة لدى المناديب.' : `${int(n)} شحنة بفرق توريد تحتاج مراجعة وتسوية.`,

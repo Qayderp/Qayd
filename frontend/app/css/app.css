@@ -328,7 +328,8 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
 @media (max-width: 768px) {
   .qd-br-grid .qd-br-detail { display: none; }
   .qd-br-grid.qd-br-show-detail .qd-br-list { display: none; }
-  .qd-br-grid.qd-br-show-detail .qd-br-detail { display: flex; }
+  .qd-br-grid.qd-br-show-detail .qd-br-detail { display: flex; padding-bottom: 96px; }
+  .qd-br-grid.qd-br-show-detail ~ .qd-coa-fab { display: none; }
   .qd-br-back { display: inline-flex; }
   .qd-br-kinds { grid-template-columns: 1fr; }
 }

@@ -174,7 +174,7 @@ async function fetchSmartAlerts(cid, baseCurrency) {
           id: 'cod_exceptions',
           tier: 'important',
           icon: 'truck',
-          title: `${int(items.length)} استثناء/فرق في توريد شركات التوصيل (COD)`,
+          title: `${int(items.length)} استثناء/فرق في توريد شركات التوصيل (الدفع عند الاستلام)`,
           desc: 'توجد شحنات بفروقات تحصيل تحتاج تسوية أو معالجة في شاشة التوريد.',
           href: '#/sales/remittances',
           sig: `cod:${items.length}`,

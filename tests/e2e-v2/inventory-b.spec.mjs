@@ -132,7 +132,7 @@ test('IB3 جرد مخزن فارغ: لا «غير موجود»، بل ملاحظ
   await dlg.getByRole('button', { name: 'إدراج المختار' }).click();
   await page.getByLabel(`المعدود من ${demo(31)}`).fill('2');
   await page.getByRole('button', { name: /^حفظ العدّ/ }).click();
-  await expect(page.getByText('حُفظ العدّ.')).toBeVisible();
+  await expect(page.getByText('حُفظ العدّ بنجاح.')).toBeVisible();
   await expect(page.getByLabel(`المعدود من ${demo(31)}`)).toHaveValue('2');
 });
 
@@ -147,7 +147,7 @@ test('IB4 جرد مخزن فيه رصيد: السطور تظهر ويُدخل ا
   await expect(qty).toBeVisible();
   await qty.fill('4');
   await page.getByRole('button', { name: /^حفظ العدّ/ }).click();
-  await expect(page.getByText('حُفظ العدّ.')).toBeVisible();
+  await expect(page.getByText('حُفظ العدّ بنجاح.')).toBeVisible();
   await expect(page.getByLabel(`المعدود من ${demo(41)}`)).toHaveValue('4');
 });
 

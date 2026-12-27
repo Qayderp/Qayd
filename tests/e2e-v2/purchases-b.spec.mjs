@@ -65,7 +65,7 @@ test('PB-UI1 أمر شراء ← اعتماد ← أذن استلام ← ترح
 
   // فتح قائمة الطباعة الموحدة والتحقق من زر QR المعطّل والطباعة بلا أسعار
   await page.getByRole('button', { name: 'طباعة' }).click();
-  await expect(page.getByRole('menuitem', { name: /رمز QR/ })).toBeDisabled();
+  await expect(page.getByRole('menuitem', { name: /رمز QR/ })).toBeEnabled();
   await page.getByRole('menuitem', { name: 'إذن استلام بدون أسعار' }).click();
   expect(await page.evaluate(() => window.qdPrinted)).toBe(1);
 

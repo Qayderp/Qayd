@@ -1,7 +1,7 @@
 {
   "name": "mashroui-min-beiti-platform",
   "version": "5.0.0",
-  "description": "منصة مشروعي من بيتي — نظام ذكي متكامل لإدارة وتنمية المشاريع الصغيرة والمنزلية في ليبيا",
+  "description": "قيد (Qayd ERP v2) — نظام محاسبة ومخزون ونقاط بيع عربي RTL للمشاريع في ليبيا (يتطلب Node >= 24.7 و PostgreSQL >= 16)",
   "type": "module",
   "scripts": {
     "start": "node server/index.js",
@@ -34,7 +34,8 @@
     "perf:sales": "node tests/pg-v2/run.mjs --perf-sales"
   },
   "engines": {
-    "node": ">=24.7.0"
+    "node": ">=24.7.0",
+    "postgresql": ">=16.0.0"
   },
   "keywords": [
     "libya",
