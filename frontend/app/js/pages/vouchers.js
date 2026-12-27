@@ -3,7 +3,7 @@
 // السند مسودة بلا رقم (finance_drafts): رأس (الفرع، التاريخ، الطرف أو الحساب)، وطرق الدفع بخزائن عملة واحدة
 // (مع المرجع البنكي وتاريخ القيمة)، وتخصيص على الفواتير المفتوحة، وسطر تسوية اختياري (عمولة، خصم، تقريب)، وشريط حي.
 // الترحيل يمر بأمر R5 نفسه وفحوصه وموافقاته، والرقم عنده. الصرف بنوعيه برمز التحقق، وكذلك عكس السند المرحّل.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list } from '../api.js';
 import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
@@ -134,7 +134,7 @@ registerPage('vouchers', (container) => {
   }
 
   async function openDraft(id, k) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     mount(msg, []);
     try {
       let d = null;
@@ -371,7 +371,7 @@ registerPage('vouchers', (container) => {
 
   // ——— سند مرحّل، وعكسه ———
   async function openVoucher(row) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     let p = null;
     let tn = new Map();
     try {

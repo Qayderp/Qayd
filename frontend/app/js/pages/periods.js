@@ -1,7 +1,7 @@
 // المحاسبة ← الفترات والإقفال (R6-3 الجزء أ، حسب النموذج المعتمد).
 // السنوات المالية وفتراتها الشهرية بحالاتها (مفتوحة، مقفلة مبدئياً، مقفلة)، وقائمة فحص الإقفال لكل فترة،
 // والإقفال المبدئي ثم النهائي، وإعادة الفتح بسبب، وإقفال السنة (بالرمز)، وأقفال الفروع حتى تاريخ.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list, command } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -44,7 +44,7 @@ registerPage('periods', (container) => {
   }
 
   async function load() {
-    mount(page, [h('div.qd-inv-head', {}, h('h1', {}, 'الفترات والإقفال')), h('div.qd-loading', {}, 'تحميل...')]);
+    mount(page, [h('div.qd-inv-head', {}, h('h1', {}, 'الفترات والإقفال')), skeleton(5)]);
     let years; let locks;
     try {
       [years, locks] = await Promise.all([loadAll(`${base()}/fiscal-years`), loadAll(`${base()}/branch-locks`).catch(() => [])]);
@@ -102,7 +102,7 @@ registerPage('periods', (container) => {
   async function showChecklist(periodId) {
     const box = page.querySelector('#qd-checklist');
     if (!box) return;
-    mount(box, h('section.qd-card.qd-acc-block', {}, h('div.qd-loading', {}, 'تحميل قائمة الفحص...')));
+    mount(box, h('section.qd-card.qd-acc-block', {}, skeleton(5)));
     let items = [];
     try { items = await loadAll(`${base()}/periods/${periodId}/checklist`); } catch (err) { mount(box, errorBox(accountingError(err) || err.message)); return; }
     const runAt = items[0]?.run_at;

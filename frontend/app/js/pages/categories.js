@@ -1,7 +1,7 @@
 // المخزون ← شجرة الفئات (R6-1 T7، حسب النموذج الموافَق عليه qayd-r6-1/category-tree.html، بثلاثة أرقام لكل مستوى).
 // فئة رئيسية من زر الرأس، وفرعية تحت المختارة حتى المستوى الثالث، لصاحب catalog.manage. بلا خانة رقم:
 // الخادم يعطي الرقم التالي تحت الأب، والنتيجة مرجع فقط فيُقرأ الرقم بإعادة تحميل الشجرة.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { command } from '../api.js';
 import { getState, hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -28,7 +28,7 @@ registerPage('categories', (container) => {
 
   const count = h('span.qd-muted');
   const searchBox = h('input.qd-search-input', { type: 'search', placeholder: 'ابحث بالاسم أو الرقم', autocomplete: 'off', 'aria-label': 'بحث في الفئات' });
-  const treeBox = h('section.qd-card.qd-coa-tree', { 'aria-label': 'شجرة الفئات' }, h('div.qd-loading', {}, 'تحميل...'));
+  const treeBox = h('section.qd-card.qd-coa-tree', { 'aria-label': 'شجرة الفئات' }, skeleton(5));
   const detail = h('aside.qd-card.qd-coa-detail', { 'aria-live': 'polite' });
   const fab = h('button.qd-btn-primary.qd-coa-fab', { type: 'button', on: { click: () => openAdd(byId.get(selectedId)) } });
   fab.hidden = true;

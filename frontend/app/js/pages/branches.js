@@ -2,7 +2,7 @@
 // قائمة الفروع، وتفاصيل الفرع المختار بمخازنه ونقاط البيع فيه، والإضافة من داخل الفرع:
 // فرع (branches.manage)، مخزن (warehouses.manage)، نقطة بيع (registers.manage) على مخزن بيع أو رئيسي في نفس الفرع.
 // بلا خانة رقم: الخادم يعطي الرقم، والنتيجة مرجع فقط فيُقرأ الرقم بإعادة تحميل القوائم.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { command } from '../api.js';
 import { getState, hasAny, setBranches } from '../state.js';
 import { registerPage } from '../router.js';
@@ -41,7 +41,7 @@ registerPage('branches', (container) => {
 
   const countEl = h('span.qd-muted');
   const searchBox = h('input.qd-search-input', { type: 'search', placeholder: 'ابحث بالاسم أو الرقم', autocomplete: 'off', 'aria-label': 'بحث في الفروع' });
-  const listBox = h('section.qd-card.qd-coa-tree.qd-br-list', { 'aria-label': 'الفروع' }, h('div.qd-loading', {}, 'تحميل...'));
+  const listBox = h('section.qd-card.qd-coa-tree.qd-br-list', { 'aria-label': 'الفروع' }, skeleton(5));
   const detail = h('aside.qd-card.qd-br-detail', { 'aria-live': 'polite' });
   const grid = h('div.qd-coa-grid.qd-br-grid', {}, listBox, detail);
   const fab = canBranch ? h('button.qd-btn-primary.qd-coa-fab', { type: 'button', on: { click: () => openBranch() } }, '+ فرع') : null;

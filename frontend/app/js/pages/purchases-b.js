@@ -3,7 +3,7 @@
 // 2) أذونات الاستلام (purchase-receipts): من أمر شراء أو مستقل، ترحيل المخزون والقيد (D مخزون / C لم تُفوتر)، وعكس بالرمز.
 // 3) التكاليف الإضافية (landed-costs): ربط 1+ فاتورة مرحّلة، 5 طرق توزيع، الآجل بمورد والنقدي باختياري (B5)، وعكس بالرمز.
 // 4) مرتجع المشتريات (purchase-returns): من فاتورة مرحّلة بسعرها وصرفها المجمَّدين، معاينة القيد، وعكس بالرمز.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list, command } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -123,7 +123,7 @@ registerPage('purchase-orders', (container) => {
   }
 
   async function openDoc(id) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     try {
       await lookups();
       if (id) {
@@ -330,7 +330,7 @@ registerPage('purchase-receipts', (container) => {
   }
 
   async function openDoc(id, { fromOrderId = null } = {}) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     try {
       await lookups();
       if (id) {
@@ -564,7 +564,7 @@ registerPage('landed-costs', (container) => {
   }
 
   async function openDoc(id, { preInvoice = null } = {}) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     try {
       await lookups();
       if (id) {
@@ -806,7 +806,7 @@ registerPage('purchase-returns', (container) => {
   }
 
   async function openDoc(id, { fromInvoiceId = null } = {}) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     try {
       await lookups();
       if (id) {

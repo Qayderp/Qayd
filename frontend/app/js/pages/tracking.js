@@ -1,7 +1,7 @@
 // المخزون ← الدفعات والسيريال (R6-2 الجزء ب، النموذج المعتمد). قسمان:
 // الدفعات: دفعات صنف مختار بأرصدتها وحالاتها، وتتبع الدفعة (أين هي وحركتها)، وحجبها أو استدعاؤها أو تصحيح انتهائها بسبب،
 // وقائمة الدفعات القريبة من الانتهاء. السيريال: البحث برقم القطعة (سيريال أو IMEI) وعرض مكانها وتاريخها كاملاً.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list, command } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -140,7 +140,7 @@ registerPage('tracking', (container) => {
       on: { keydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); find(input.value.trim()); } } } });
     async function find(value) {
       if (!value) return;
-      mount(out, h('div.qd-loading', {}, 'بحث...'));
+      mount(out, skeleton(5));
       try {
         const f = await list(`${base()}/serial-lookup?value=${encodeURIComponent(value)}`);
         const u = Array.isArray(f.items) ? f.items[0] : f;

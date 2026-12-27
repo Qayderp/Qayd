@@ -2,7 +2,7 @@
 // القائمة: الكل / المسودات / بانتظار الاعتماد / معتمدة / في الطريق / مستلمة جزئياً / مستلمة / ملغاة.
 // المسودة تُعدَّل وتُحفظ بلا رقم، و«إرسال للاعتماد» يعطيها رقمها. بعدها: اعتماد، ومسح القطع لسطور السيريال،
 // وإرسال (الخروج من مخزن المصدر)، واستلام كامل أو جزئي، وإقفال بفقد الباقي بسبب، أو إلغاء قبل الإرسال.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list, command } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -66,7 +66,7 @@ registerPage('transfers', (container) => {
   }
 
   async function openDoc(id) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     mount(msg, []);
     try {
       // تُقرأ المخازن عند كل فتح، فيظهر المخزن المضاف حديثاً بلا تحديث الصفحة.

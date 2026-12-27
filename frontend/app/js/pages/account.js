@@ -1,7 +1,7 @@
 // صفحة «حسابي» (R6-0 T5): الملف، تفعيل/إلغاء المصادقة الثنائية، تغيير كلمة المرور، الجلسات.
 // إجراءات حسّاسة (mfaEnroll/mfaConfirm/mfaCodes/mfaDisable/changePassword) تحتاج جلسة «طازجة»؛
 // REAUTH_REQUIRED يُعرَض كنافذة تأكيد صغيرة (كلمة المرور، ورمز إن كان MFA مفعَّلاً) ثم تُعاد المحاولة.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { get, post } from '../api.js';
 import { icon } from '../icons.js';
 import { dateTime } from '../format.js';
@@ -249,7 +249,7 @@ function renderSessionsSection() {
 }
 
 registerPage('account', (container) => {
-  mount(container, h('div.qd-loading', {}, 'تحميل...'));
+  mount(container, skeleton(5));
   get('/api/v2/auth/me').then(({ body: me }) => {
     const root = h('div.qd-account', {},
       h('h1', {}, 'حسابي'),

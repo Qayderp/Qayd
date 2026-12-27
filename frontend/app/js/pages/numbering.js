@@ -1,7 +1,7 @@
 // الإدارة ← إعدادات الترقيم (R6-1 T7، حسب النموذج الموافَق عليه qayd-r6-1/numbering-settings.html): عرض فقط.
 // يقرأ /numbering (عرض كل مستوى لكل كيان، وبادئة كل نوع مستند) و/branches (اختصار الفرع في المستندات).
 // لا تعديل هنا: الأرقام تُعطى تلقائياً ولا تتغير بعد الحفظ.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { getState } from '../state.js';
 import { registerPage } from '../router.js';
 import { errorBox } from '../components/form.js';
@@ -36,7 +36,7 @@ function cell(label, ...children) {
 registerPage('numbering', (container) => {
   const companyId = getState().companyId;
   const year = new Date().getFullYear();
-  const schemesBox = h('div', {}, h('div.qd-loading', {}, 'تحميل...'));
+  const schemesBox = h('div', {}, skeleton(5));
   const docsBox = h('div');
 
   mount(container, h('div.qd-page', {},

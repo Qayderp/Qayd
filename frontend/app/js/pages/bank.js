@@ -4,7 +4,7 @@
 // السطر غير المسجَّل في الدفتر يُحوَّل هنا إلى مسودة (مصروف، أو سند قبض أو صرف على أي حساب) تُرحَّل من صفحتها ثم تُطابَق.
 // القيد اليدوي لا يمس حساب الخزينة (رقابي، قاعدة 0070)، فالسند على حساب هو مقابله هنا.
 // كل نتيجة أمر تعيد {type,id,version} فقط، فالأعداد تُقرأ من التسوية بعد كل عملية.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage, navigate } from '../router.js';
@@ -34,7 +34,7 @@ registerPage('bank', (container) => {
 
   async function showList() {
     const my = ++seq; // eslint-disable-line no-plusplus
-    mount(page, [h('div.qd-inv-head', {}, h('h1', {}, 'تسوية المصرف')), h('div.qd-loading', {}, 'تحميل...')]);
+    mount(page, [h('div.qd-inv-head', {}, h('h1', {}, 'تسوية المصرف')), skeleton(5)]);
     let treasuries; let recs;
     try {
       [treasuries, recs] = await Promise.all([loadAll(`${base()}/treasuries`), loadAll(`${base()}/bank-reconciliations`)]);
@@ -96,7 +96,7 @@ registerPage('bank', (container) => {
   // ——— التسوية ———
   async function showRec(id, keep = {}) {
     const my = ++seq; // eslint-disable-line no-plusplus
-    if (!keep.quiet) mount(page, [backTo('تسوية المصرف', showList), h('div.qd-loading', {}, 'تحميل...')]);
+    if (!keep.quiet) mount(page, [backTo('تسوية المصرف', showList), skeleton(5)]);
     let r;
     try { r = await readOne(`/bank-reconciliations/${id}`); } catch (err) {
       if (my === seq) mount(page, [backTo('تسوية المصرف', showList), errorBox(accountingError(err) || err.message)]);

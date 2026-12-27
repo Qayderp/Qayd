@@ -1,7 +1,7 @@
 // المخزون ← الطلب من فرع (R6-2 الجزء ب، النموذج المعتمد): فاتورة طلب بعدة سطور بشكل باقي الفواتير.
 // ثلاث قوائم: طلباتي (الصادرة) / الطلبات الواردة / المسودات. المسودة تُعدَّل وتُحفظ، و«إرسال الطلب» يرسلها للفرع المورّد.
 // الوارد: قبول (بكميات لكل سطر، فيُحجز الرصيد) أو رفض بسبب، ثم شحن (ينشئ مناقلة) أو تحرير الحجز. الصادر: إلغاء بسبب.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list, command } from '../api.js';
 import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
@@ -101,7 +101,7 @@ registerPage('requests', (container) => {
 
   // ——— المسودة ———
   async function openDraft(id) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     mount(msg, []);
     try {
       await ensureBranches();
@@ -184,7 +184,7 @@ registerPage('requests', (container) => {
 
   // ——— الطلب المرسَل ———
   async function openRequest(id) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     mount(msg, []);
     try {
       const d = await list(`${base()}/stock-requests/${id}`);

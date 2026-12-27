@@ -2,7 +2,7 @@
 // القائمة: الكل / المسودات / المُرحَّلة. المسودة بلا رقم (الترقيم بلا فجوات)، والرقم يُعطى عند الترحيل.
 // شاشة العمل: رأس (المخزن، التاريخ، الرقم، الحساب المقابل، ملاحظة)، وسطور بسطر إدخال أخير (باركود أو اسم)،
 // والوحدة لكل سطر، والتتبع (دفعة أو سيريال)، والقيد المرفق، وحفظ كمسودة، وترحيل F9.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list, get, command } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -73,7 +73,7 @@ registerPage('opening', (container) => {
 
   // ——— شاشة العمل ———
   async function openDoc(id) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     try {
       if (!warehouses.length) warehouses = (await loadWarehouses()).filter(sellable);
       if (id) {

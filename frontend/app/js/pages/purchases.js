@@ -2,7 +2,7 @@
 // منصة الفاتورة الموحدة بثلاث طبقات: شريط علوي ثابت بأزرار ذكية، ورأس بصف واحد، وجدول إدخال سريع بلوحة المفاتيح
 // بأعمدة يختارها كل مستخدم (⚙)، وخمسة تبويبات. المسودة بلا رقم، والرقم يُعطى عند الترحيل؛ والمُرحَّلة تُصحَّح بالعكس.
 // Ctrl+S حفظ، Ctrl+Enter ترحيل، F2 سطر الإدخال، Ctrl+D تكرار السطر، Ctrl+Delete حذفه.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list, get, command } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -164,7 +164,7 @@ registerPage('purchase-invoices', (container) => {
   }
 
   async function openDoc(id, { copyOf = null } = {}) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     try {
       await lookups();
       if (id) {

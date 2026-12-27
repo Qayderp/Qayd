@@ -2,7 +2,7 @@
 // جلسة جرد لمخزن (شامل / أعمى / دوري بالتصنيف / فوري)، بالتجميد أو حيّاً،
 // مع شريط مسح باركود تراكمي (+1) فوري، فلاتر ذكية، رموز أسباب الفروق،
 // طلب إعادة العدّ (Dual-Control Recount)، الأثر المالي IAS 2، ومحضر جرد A4 قابل للطباعة بـ QR محلي + تصدير CSV.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list, command } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -204,7 +204,7 @@ registerPage('counts', (container) => {
   }
 
   async function openSession(id, head = null) {
-    mount(page, h('div.qd-loading', {}, 'تحميل جلسة الجرد...'));
+    mount(page, skeleton(5));
     mount(msg, []);
     try {
       let rows = [];

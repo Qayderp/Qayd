@@ -2,7 +2,7 @@
 // المسيرات: إعداد مسير شهري بسطور الموظفين (الأساسي والبدلات والاستقطاعات وخصم السلفة)، ثم اعتماده برمز التحقق
 // (وقد يمر بالموافقة)، ثم صرفه من خزينة برمز التحقق. المسير المعتمد قبل الصرف يُلغى اعتماده بسبب ورمز، والمسودة تُلغى بسبب.
 // السلف: رصيد كل موظف، وصرف سلفة برمز التحقق، وسدادها نقداً بسند قبض خارج المسير.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list } from '../api.js';
 import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
@@ -70,7 +70,7 @@ registerPage('payroll', (container) => {
 
   // ——— إعداد مسير ———
   async function prepare() {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     const employees = await loadParties('employee');
     const now = today();
     const v = { branch: getState().branchId || (getState().branches || [])[0]?.id || '', month: now.slice(0, 7), lines: [] };
@@ -126,7 +126,7 @@ registerPage('payroll', (container) => {
 
   // ——— مسير ———
   async function openRun(id) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     let r;
     try { r = await readOne(`/payroll-runs/${id}`); } catch (err) { mount(page, [backTo('المسيرات', show), errorBox(accountingError(err) || err.message)]); return; }
     const note = h('div');

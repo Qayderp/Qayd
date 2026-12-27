@@ -1,7 +1,7 @@
 // المحاسبة ← مراكز التكلفة والأبعاد (R6-3 الجزء أ، حسب النموذج المعتمد).
 // مراكز التكلفة شجرة برقم يعطيه الخادم، والأبعاد (مشروع، قسم، ...) بقيمها. نافذة «+ بُعد» تطلب الاسم فقط:
 // المفتاح الإنجليزي يولّده الخادم (dim_1، dim_2، ...) فلا يُطلب من المستخدم.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { command } from '../api.js';
 import { getState, hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -44,7 +44,7 @@ registerPage('centers', (container) => {
   }
 
   async function paint() {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     let centers;
     let dims;
     try {

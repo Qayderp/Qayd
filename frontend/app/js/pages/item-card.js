@@ -2,7 +2,7 @@
 // البيانات الأساسية (والوحدة الأساسية بقفلها الموحّد K2)، المتغيرات (وفروق أسعار القيم K6)، الوحدات والتعبئة
 // (السلسلة K7، الافتراضيات والإتاحة، والباركود لكل مستوى)، الحقول المخصصة (K10–K12)، والمخزون والتسعير.
 // كل كتابة أمر واحد، وبعده تُقرأ البطاقة من جديد. لا innerHTML: كل العناصر من h().
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list, post, command, clearEtagCache } from '../api.js';
 import { navigate } from '../router.js';
 import { toast } from '../components/toast.js';
@@ -155,7 +155,7 @@ export async function renderItemCard(page, id, { onBack, canManage = false, tab 
     }
     return true;
   }
-  mount(page, h('div.qd-loading', {}, 'تحميل...'));
+  mount(page, skeleton(5));
   if (!(await reload())) return;
 
   const body = h('div.qd-kc-body');

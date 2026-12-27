@@ -1,7 +1,7 @@
 // المحاسبة ← المصروفات (R6-3 الجزء ب): قائمة بالبحث والتاريخين والحالة (بما فيها المسودات)،
 // ومسودة مصروف بلا رقم: نوع المصروف من حسابات المصروفات في الدليل، ومركز التكلفة، ونقداً من خزينة أو آجلاً على مورد.
 // الترحيل بأمر R5 نفسه (وقد يمر بالموافقة)، والرقم عنده. المصروف المرحّل يُعكس بسبب ورمز التحقق، ولا يُعدَّل.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list } from '../api.js';
 import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
@@ -62,7 +62,7 @@ registerPage('expenses', (container) => {
   }
 
   async function openDraft(id) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     mount(msg, []);
     try {
       const [d, treasuries, parties, accounts, centers] = await Promise.all([id ? readOne(`/finance-drafts/${id}`) : null, loadTreasuries(), loadParties('supplier'),

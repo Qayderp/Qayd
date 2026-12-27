@@ -2,7 +2,7 @@
 // كل سطر بند افتتاح (خزينة، زبون، مورد، موظف، مندوب) مقابل «أرصدة افتتاحية»، والإجماليات وحالة زر الترحيل
 // تتحدث مع الكتابة (input). الترحيل ذري: إما تُرحَّل كل السطور أو لا شيء، ويفتح السنوات الماضية حتى الحالية.
 // الخزائن والأطراف تُجلب من جديد عند كل فتح لشاشة العمل.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list, command } from '../api.js';
 import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
@@ -80,7 +80,7 @@ registerPage('opening-balances', (container) => {
   }
 
   async function openDoc(id) {
-    mount(page, h('div.qd-loading', {}, 'تحميل...'));
+    mount(page, skeleton(5));
     badLine = 0; mount(msg, []);
     try {
       await loadLookups();
