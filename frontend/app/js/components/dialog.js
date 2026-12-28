@@ -29,6 +29,7 @@ export function openDialog(render) {
 /** confirmDialog({title, message, confirmLabel, cancelLabel, danger}) → true/false (false أيضاً إن أُغلقت بـEsc). */
 export function confirmDialog({ title, message, confirmLabel = 'تأكيد', cancelLabel = 'إلغاء', danger = false } = {}) {
   return openDialog((panel, close) => {
+    panel.closest('dialog')?.classList.add('qd-dialog-confirm');
     mount(panel, [
       h('h2', {}, title),
       message ? h('p.qd-muted', {}, message) : null,

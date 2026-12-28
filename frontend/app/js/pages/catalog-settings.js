@@ -69,7 +69,24 @@ registerPage('catalog-settings', (container) => {
     const vals = h('input', { maxlength: 600, placeholder: 'القيم مفصولة بفاصلة', 'aria-label': 'قيم السمة', disabled: !own });
     mount(attrsBox, [
       h('h2', {}, 'السمات وقيمها'),
-      rows.length ? h('ul.qd-kd-attrs', {}, ...rows.map((a) => h('li', {}, h('b', {}, a.name), ' ', h('small.qd-muted', {}, (a.values || []).map((v) => v.value).join('، ') || '—'))))
+      rows.length ? h('ul.qd-kd-attrs', {}, ...rows.map((a) => {
+        const addValIn = h('input', { maxlength: 300, placeholder: 'قيم جديدة (مثلاً: XL، أزرق)', 'aria-label': `قيم جديدة لسمة ${a.name}` });
+        const addValForm = own ? h('form.qd-kc-row', { hidden: true, novalidate: true, on: { submit: async (e) => {
+          e.preventDefault();
+          const list2 = [...new Set(addValIn.value.split(/[,،]/).map((x) => x.trim()).filter(Boolean))];
+          if (!list2.length) { mount(err, errorBox('اكتب قيمة واحدة على الأقل.')); return; }
+          if (await exec(err, 'catalog.add_attribute_values', { definition: a.id, values: list2 })) {
+            toast(`أُضيفت قيم جديدة لسمة ${a.name}.`, { kind: 'success' });
+            paintAttrs();
+          }
+        } } }, addValIn, h('button.qd-btn-secondary', { type: 'submit' }, 'حفظ القيم')) : null;
+        return h('li', {},
+          h('div.qd-inline-actions', {},
+            h('b', {}, a.name),
+            h('small.qd-muted', {}, (a.values || []).map((v) => v.value).join('، ') || '—'),
+            own ? h('button.qd-link-btn', { type: 'button', on: { click: () => { addValForm.hidden = !addValForm.hidden; if (!addValForm.hidden) addValIn.focus(); } } }, '+ إضافة قيم') : null),
+          addValForm);
+      }))
         : h('p.qd-muted', {}, 'لا سمات بعد.'),
       own ? h('form.qd-kc-row', { novalidate: true, on: { submit: async (e) => {
         e.preventDefault();

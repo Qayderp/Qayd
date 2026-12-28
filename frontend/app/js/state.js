@@ -1,4 +1,23 @@
-// حالة التطبيق: المستخدم، الشركة، الفرع، الصلاحيات، النمط. تخزين الفرع والنمط في localStorage.
+// حالة التطبيق: المستخدم، الشركة، الفرع، الصلاحيات، النمط (فاتح/داكن)، الثيم البصري، ووضع الخصوصية.
+import { normalizeUiTheme, syncThemeDom } from './theme-registry.js';
+
+function safeGet(key, fallback = null) {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeSet(key, val) {
+  try {
+    localStorage.setItem(key, val);
+  } catch {
+    /* ignore storage quota / private mode */
+  }
+}
+
 const listeners = new Set();
 const state = {
   me: null,
@@ -6,7 +25,9 @@ const state = {
   branchId: null,
   branches: [],
   permissions: {},
-  theme: (localStorage.getItem('qayd.theme') === 'dark') ? 'dark' : 'light',
+  theme: safeGet('qayd.theme') === 'dark' ? 'dark' : 'light',
+  uiTheme: normalizeUiTheme(safeGet('qayd.ui_theme', 'emerald')),
+  privacyMasked: safeGet('qayd.privacy') === '1',
 };
 
 export function getState() {
@@ -29,7 +50,7 @@ export function setMe(me) {
 
 export function setCompany(companyId) {
   state.companyId = companyId;
-  state.branchId = companyId ? (localStorage.getItem(`qayd.branch.${companyId}`) || null) : null;
+  state.branchId = companyId ? (safeGet(`qayd.branch.${companyId}`) || null) : null;
   state.branches = [];
   state.permissions = {};
   notify();
@@ -42,13 +63,13 @@ export function setBranches(branches) {
     const def = branches.find((b) => b.is_default) || branches[0];
     state.branchId = def.id;
   }
-  if (state.companyId && state.branchId) localStorage.setItem(`qayd.branch.${state.companyId}`, state.branchId);
+  if (state.companyId && state.branchId) safeSet(`qayd.branch.${state.companyId}`, state.branchId);
   notify();
 }
 
 export function setBranch(branchId) {
   state.branchId = branchId;
-  if (state.companyId) localStorage.setItem(`qayd.branch.${state.companyId}`, branchId || '');
+  if (state.companyId) safeSet(`qayd.branch.${state.companyId}`, branchId || '');
   notify();
 }
 
@@ -65,7 +86,21 @@ export function hasAny(keys) {
 
 export function setTheme(theme) {
   state.theme = theme === 'dark' ? 'dark' : 'light';
-  localStorage.setItem('qayd.theme', state.theme);
-  document.documentElement.classList.toggle('dark', state.theme === 'dark');
+  safeSet('qayd.theme', state.theme);
+  syncThemeDom(state.uiTheme, state.theme);
+  notify();
+}
+
+export function setUiTheme(uiTheme) {
+  state.uiTheme = normalizeUiTheme(uiTheme);
+  safeSet('qayd.ui_theme', state.uiTheme);
+  syncThemeDom(state.uiTheme, state.theme);
+  notify();
+}
+
+export function setPrivacyMasked(masked) {
+  state.privacyMasked = Boolean(masked);
+  safeSet('qayd.privacy', state.privacyMasked ? '1' : '0');
+  document.documentElement.classList.toggle('privacy-masked', state.privacyMasked);
   notify();
 }

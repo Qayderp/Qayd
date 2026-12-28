@@ -8,7 +8,9 @@ import { dateTime } from '../format.js';
 import { openDialog, confirmDialog } from '../components/dialog.js';
 import { errorBox } from '../components/form.js';
 import { toast } from '../components/toast.js';
-import { registerPage } from '../router.js';
+import { registerPage, navigate } from '../router.js';
+import { getState, subscribe, setUiTheme, setTheme, setPrivacyMasked } from '../state.js';
+import { UI_THEMES, svgEl } from '../theme-registry.js';
 
 /** نافذة «تأكيد هويتك» (كلمة المرور، ورمز إن كان MFA مفعَّلاً)، مبنية على <dialog> المشترك (T6). */
 function showReauthPrompt(needsCode) {
@@ -248,12 +250,135 @@ function renderSessionsSection() {
   return box;
 }
 
+
+function themeMiniChartSvg(key) {
+  const wrap = h('div.qd-theme-mini-svg', { 'aria-hidden': 'true' });
+  let svg;
+  if (key === 'violet') {
+    svg = svgEl('svg', { viewBox: '0 0 180 46', width: '100%', height: '46' },
+      svgEl('path', { d: 'M 14 40 A 32 32 0 0 1 78 40', fill: 'none', stroke: '#DCE2F2', 'stroke-width': 7, 'stroke-linecap': 'round' }),
+      svgEl('path', { d: 'M 14 40 A 32 32 0 0 1 68 18', fill: 'none', stroke: '#5B3DF5', 'stroke-width': 7, 'stroke-linecap': 'round' }),
+      svgEl('circle', { cx: 136, cy: 24, r: 15, fill: 'none', stroke: '#DCE2F2', 'stroke-width': 6 }),
+      svgEl('circle', { cx: 136, cy: 24, r: 15, fill: 'none', stroke: '#5B3DF5', 'stroke-width': 6, 'stroke-dasharray': '46 100', transform: 'rotate(-90 136 24)' }),
+      svgEl('circle', { cx: 136, cy: 24, r: 15, fill: 'none', stroke: '#10B981', 'stroke-width': 6, 'stroke-dasharray': '30 100', 'stroke-dashoffset': -46, transform: 'rotate(-90 136 24)' }),
+    );
+  } else if (key === 'cloud') {
+    svg = svgEl('svg', { viewBox: '0 0 180 46', width: '100%', height: '46' },
+      svgEl('path', { d: 'M 6 36 C 24 14, 42 40, 62 22 C 80 8, 92 32, 108 14', fill: 'none', stroke: '#0F1115', 'stroke-width': 2.2, 'stroke-linecap': 'round' }),
+      svgEl('path', { d: 'M 6 28 C 28 40, 48 16, 70 28 C 88 38, 98 18, 108 26', fill: 'none', stroke: '#64748B', 'stroke-width': 1.4, 'stroke-dasharray': '3 3' }),
+      svgEl('rect', { x: 122, y: 26, width: 4, height: 16, rx: 2, fill: '#CBD5E1' }),
+      svgEl('rect', { x: 130, y: 20, width: 4, height: 22, rx: 2, fill: '#CBD5E1' }),
+      svgEl('rect', { x: 138, y: 12, width: 5, height: 30, rx: 2, fill: '#0F1115' }),
+      svgEl('rect', { x: 147, y: 18, width: 4, height: 24, rx: 2, fill: '#CBD5E1' }),
+      svgEl('rect', { x: 155, y: 10, width: 5, height: 32, rx: 2, fill: '#0F1115' }),
+      svgEl('rect', { x: 164, y: 22, width: 4, height: 20, rx: 2, fill: '#CBD5E1' }),
+    );
+  } else {
+    svg = svgEl('svg', { viewBox: '0 0 180 46', width: '100%', height: '46' },
+      svgEl('rect', { x: 10, y: 24, width: 16, height: 18, rx: 4, fill: '#A7D7C5' }),
+      svgEl('rect', { x: 34, y: 18, width: 16, height: 24, rx: 4, fill: '#A7D7C5' }),
+      svgEl('rect', { x: 58, y: 21, width: 16, height: 21, rx: 4, fill: '#A7D7C5' }),
+      svgEl('rect', { x: 82, y: 12, width: 16, height: 30, rx: 4, fill: '#A7D7C5' }),
+      svgEl('rect', { x: 106, y: 7, width: 16, height: 35, rx: 4, fill: '#04392B' }),
+      svgEl('polyline', { points: '18,30 42,24 66,26 90,17 114,12', fill: 'none', stroke: '#C9A24A', 'stroke-width': 2.5, 'stroke-linecap': 'round' }),
+      svgEl('rect', { x: 134, y: 16, width: 38, height: 7, rx: 3.5, fill: '#10B981' }),
+      svgEl('rect', { x: 134, y: 28, width: 26, height: 7, rx: 3.5, fill: '#C9A24A' }),
+    );
+  }
+  wrap.appendChild(svg);
+  return wrap;
+}
+
+function renderAppearanceSection() {
+  const box = h('div.qd-card.qd-appearance-card');
+  let unsub = null;
+
+  function paint() {
+    const st = getState();
+    mount(box, [
+      h('div.qd-appearance-head', {},
+        h('div', {},
+          h('h3', {}, icon('settings'), ' المظهر والهوية البصرية'),
+          h('p.qd-muted', {}, 'اختر ثيم النظام. كل ثيم يُطبَّق على كل الشاشات والنوافذ، ويمتلك لوحة قيادة ورسومات بيانية خاصة بهويته.'),
+        ),
+        h('button.qd-btn-secondary', {
+          type: 'button',
+          on: { click: () => navigate('#/home') },
+        }, icon('layout-dashboard', { size: 15 }), ' معاينة لوحة القيادة'),
+      ),
+      h('div.qd-theme-grid', { role: 'radiogroup', 'aria-label': 'ثيمات قيد البصرية' },
+        ...UI_THEMES.map((t) => {
+          const active = st.uiTheme === t.key;
+          return h(`button.qd-theme-card${active ? '.is-active' : ''}`, {
+            type: 'button',
+            role: 'radio',
+            'aria-checked': String(active),
+            'data-ui-theme': t.key,
+            on: {
+              click: () => {
+                setUiTheme(t.key);
+                toast(`تم تفعيل ثيم ${t.name} مع شارتاته الخاصة`);
+              },
+            },
+          },
+            h('div.qd-theme-preview', { ref: (el) => { el.style.background = t.previewBg; } },
+              h('div.qd-theme-preview-top', {},
+                h('div.qd-theme-swatches', {}, ...t.swatches.map((hex) => h('span.qd-theme-swatch', { ref: (el) => { el.style.background = hex; } }))),
+                h('span.qd-theme-sb-tag', { ref: (el) => { el.style.color = t.previewFg; } }, t.sidebarNote),
+              ),
+              themeMiniChartSvg(t.key),
+            ),
+            h('div.qd-theme-card-title', {},
+              h('strong', {}, t.name),
+              h(`span.qd-badge${active ? '.qd-badge-ok' : ''}`, {}, active ? 'نشط الآن' : 'اختيار'),
+            ),
+            h('p.qd-muted.qd-theme-card-desc', {}, t.chartSummary),
+          );
+        }),
+      ),
+      h('div.qd-appearance-controls', {},
+        h('div.qd-mode-group', { role: 'group', 'aria-label': 'وضع الإضاءة' },
+          h(`button.qd-mode-btn${st.theme === 'light' ? '.is-active' : ''}`, {
+            type: 'button',
+            'aria-pressed': String(st.theme === 'light'),
+            on: { click: () => { setTheme('light'); toast('تم التبديل للوضع النهاري'); } },
+          }, icon('sun', { size: 16 }), h('span', {}, 'الوضع النهاري')),
+          h(`button.qd-mode-btn${st.theme === 'dark' ? '.is-active' : ''}`, {
+            type: 'button',
+            'aria-pressed': String(st.theme === 'dark'),
+            on: { click: () => { setTheme('dark'); toast('تم التبديل للوضع الليلي'); } },
+          }, icon('moon', { size: 16 }), h('span', {}, 'الوضع الليلي')),
+        ),
+        h(`button.qd-mode-btn.qd-privacy-setting${st.privacyMasked ? '.is-active' : ''}`, {
+          type: 'button',
+          'aria-pressed': String(st.privacyMasked),
+          on: {
+            click: () => {
+              const next = !st.privacyMasked;
+              setPrivacyMasked(next);
+              toast(next ? 'تم تفعيل إخفاء الأرقام الحساسة' : 'تم إظهار الأرقام المالية');
+            },
+          },
+        }, icon('eye', { size: 16 }), h('span', {}, st.privacyMasked ? 'إخفاء الأرقام: مفعّل' : 'إخفاء الأرقام: متوقف')),
+      ),
+    ]);
+  }
+
+  paint();
+  unsub = subscribe(() => {
+    if (!box.isConnected) { if (unsub) unsub(); return; }
+    paint();
+  });
+  return box;
+}
+
 registerPage('account', (container) => {
   mount(container, skeleton(5));
   get('/api/v2/auth/me').then(({ body: me }) => {
     const root = h('div.qd-account', {},
-      h('h1', {}, 'حسابي'),
+      h('h1', {}, 'حسابي والإعدادات'),
       h('div.qd-card', {}, h('h3', {}, me.displayName), h('p.qd-muted', {}, me.email)),
+      renderAppearanceSection(),
     );
     let mfaBox = renderMfaSection(me, refreshMfa);
     function refreshMfa() {

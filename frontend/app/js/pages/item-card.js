@@ -6,6 +6,7 @@ import { h, mount, skeleton } from '../dom.js';
 import { list, post, command, clearEtagCache } from '../api.js';
 import { navigate } from '../router.js';
 import { toast } from '../components/toast.js';
+import { openDialog } from '../components/dialog.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
 import { icon } from '../icons.js';
 import { money } from '../format.js';
@@ -92,7 +93,7 @@ function readFileAsDataUrl(file) {
   });
 }
 
-async function compressProductToWebp(file) {
+export async function compressProductToWebp(file) {
   if (!file) throw new Error('اختر صورة أولاً.');
   if (!['image/webp', 'image/jpeg', 'image/png'].includes(file.type)) {
     throw new Error('الصيغ المدعومة للرفع: WebP أو JPG أو PNG (وتُحفظ كـ WebP).');
@@ -284,14 +285,81 @@ export async function renderItemCard(page, id, { onBack, canManage = false, tab 
   function variantsView() {
     const opts = p.options || [];
     const valueName = new Map(opts.flatMap((o) => o.values.map((v) => [v.id, v.value])));
+    async function editVariantDialog(v) {
+      const vLabel = v.label || (v.values || []).map((x) => valueName.get(x)).filter(Boolean).join(' · ') || p.name;
+      await openDialog((panel, close) => {
+        const dErr = h('div');
+        const skuIn = h('input', { value: v.sku || '', maxlength: 40, dir: 'ltr', 'aria-label': 'رمز الصنف SKU' });
+        const priceIn = h('input', { value: v.price ?? '', inputmode: 'decimal', dir: 'ltr', 'aria-label': 'سعر المتغير' });
+        const statusSel = h('select', { 'aria-label': 'حالة المتغير' },
+          h('option', { value: 'active', selected: v.status === 'active' }, 'فعّال'),
+          h('option', { value: 'inactive', selected: v.status !== 'active' }, 'موقوف'));
+        mount(panel, [
+          h('h2', {}, `تعديل المتغير: ${vLabel}`),
+          field('رمز الصنف (SKU)', skuIn),
+          field('سعر البيع', priceIn),
+          field('الحالة', statusSel),
+          dErr,
+          h('div.qd-modal-actions', {},
+            h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(false) } }, 'إلغاء'),
+            h('button.qd-btn-primary', { type: 'button', on: { click: async () => {
+              const payload = {
+                variant: v.id,
+                status: statusSel.value,
+                ...(skuIn.value.trim() ? { sku: skuIn.value.trim() } : {}),
+                ...(priceIn.value.trim() ? { price: num(priceIn.value) } : {}),
+              };
+              const res = await run(dErr, 'catalog.update_variant', payload, { expectedVersion: v.version });
+              if (res) { close(true); after('حُدّث المتغير.'); }
+            } } }, 'حفظ التعديل')),
+        ]);
+      });
+    }
+
+    async function barcodesDialog(v) {
+      const vLabel = v.label || (v.values || []).map((x) => valueName.get(x)).filter(Boolean).join(' · ') || p.name;
+      await openDialog((panel, close) => {
+        const dErr = h('div');
+        const bcIn = h('input', { dir: 'ltr', maxlength: 40, placeholder: 'أدخل باركوداً إضافياً...', 'aria-label': 'باركود جديد' });
+        const unitSel = h('select', { 'aria-label': 'الوحدة للباركود' },
+          h('option', { value: '' }, `${p.base_unit} (أساسية)`),
+          ...(v.units || []).map((u) => h('option', { value: u.id }, `${u.unit} (×${u.factor})`)));
+        const bcs = v.barcodes || [];
+        mount(panel, [
+          h('h2', {}, `باركودات المتغير: ${vLabel}`),
+          h('div.qd-var-bc-list', {},
+            ...(bcs.length ? bcs.map((b) => h('div.qd-var-bc-row', {},
+              h('div', {}, barcodeCell(b.barcode), b.unit ? h('small.qd-muted', {}, ` (${b.unit})`) : null),
+              bcs.length > 1 ? h('button.qd-link-btn', { type: 'button', on: { click: async () => {
+                const res = await run(dErr, 'catalog.remove_barcode', { barcode: b.barcode });
+                if (res) { close(true); after('أُزيل الباركود.'); }
+              } } }, 'حذف') : h('small.qd-muted', {}, 'أساسي')))
+              : [h('p.qd-muted', {}, 'لا توجد باركودات بعد.')])),
+          h('div.qd-inv-grid', {}, field('باركود جديد', bcIn), field('الوحدة', unitSel)),
+          dErr,
+          h('div.qd-modal-actions', {},
+            h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(false) } }, 'إغلاق'),
+            h('button.qd-btn-primary', { type: 'button', on: { click: async () => {
+              if (!bcIn.value.trim()) { mount(dErr, errorBox('أدخل الباركود أولاً.')); return; }
+              const payload = { variant: v.id, barcode: bcIn.value.trim(), ...(unitSel.value ? { unit: unitSel.value } : {}) };
+              const res = await run(dErr, 'catalog.add_barcode', payload);
+              if (res) { close(true); after('أُضيف الباركود.'); }
+            } } }, '+ إضافة باركود')),
+        ]);
+      });
+    }
+
     const rows = (p.variants || []).map((v) => h('tr', {},
       h('td', {}, h('b', {}, v.label || (v.values || []).map((x) => valueName.get(x)).filter(Boolean).join(' · ') || p.name)),
       h('td', {}, v.sku ? h('span.qd-code', { dir: 'ltr' }, v.sku) : h('span.qd-muted', {}, '—')),
       h('td', {}, (v.barcodes || []).filter((b) => !b.unit).map((b) => h('div', {}, barcodeCell(b.barcode)))),
       h('td', {}, v.price == null ? '' : money(v.price)),
-      h('td', {}, v.status === 'active' ? h('span.qd-chip', {}, 'فعّال') : h('span.qd-chip.qd-muted', {}, 'موقوف'))));
+      h('td', {}, v.status === 'active' ? h('span.qd-chip', {}, 'فعّال') : h('span.qd-chip.qd-muted', {}, 'موقوف')),
+      canManage ? h('td', {}, h('div.qd-inline-actions', {},
+        h('button.qd-link-btn', { type: 'button', on: { click: () => editVariantDialog(v) } }, 'تعديل المتغير'),
+        h('button.qd-link-btn', { type: 'button', on: { click: () => barcodesDialog(v) } }, 'باركودات'))) : null));
     const list1 = h('section.qd-card', {}, h('h2', {}, `المتغيرات (${(p.variants || []).length})`),
-      h('div.qd-table-wrap', {}, h('table.qd-table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'المتغير'), h('th', {}, 'رمز الصنف'), h('th', {}, 'الباركود'), h('th', {}, 'السعر'), h('th', {}, 'الحالة'))),
+      h('div.qd-table-wrap', {}, h('table.qd-table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'المتغير'), h('th', {}, 'رمز الصنف'), h('th', {}, 'الباركود'), h('th', {}, 'السعر'), h('th', {}, 'الحالة'), canManage ? h('th', {}, 'إجراءات') : null)),
         h('tbody', {}, ...rows))));
     if (!opts.length) {
       return h('div', {}, list1, h('p.qd-muted', {}, 'صنف بلا سمات: متغير واحد. السمات تُختار عند إنشاء الصنف.'));
@@ -320,7 +388,30 @@ export async function renderItemCard(page, id, { onBack, canManage = false, tab 
     const vprice = h('input', { inputmode: 'decimal', dir: 'ltr', 'aria-label': 'سعر المتغير الجديد' });
     const addErr = h('div');
     const add = canManage ? h('section.qd-card', {}, h('h2', {}, 'متغير جديد'),
-      h('div.qd-inv-grid', {}, ...sels.map((s, i) => field(opts[i].name, s)), field('رمز الصنف', sku), field('السعر', vprice, 'فارغ = السعر المرجعي مع فروق القيم.')),
+      h('div.qd-inv-grid', {}, ...sels.map((s, i) => {
+        const attrDef = opts[i];
+        const addValBtn = h('button.qd-link-btn', { type: 'button', on: { click: async () => {
+          await openDialog((p2, c2) => {
+            const vIn = h('input', { maxlength: 200, placeholder: 'مثلاً: XL أو أزرق', 'aria-label': `قيمة جديدة لـ ${attrDef.name}` });
+            const e2 = h('div');
+            mount(p2, [
+              h('h2', {}, `إضافة قيمة جديدة لسمة «${attrDef.name}»`),
+              field('القيم الجديدة (افصل بفاصلة)', vIn),
+              e2,
+              h('div.qd-modal-actions', {},
+                h('button.qd-btn-secondary', { type: 'button', on: { click: () => c2(false) } }, 'إلغاء'),
+                h('button.qd-btn-primary', { type: 'button', on: { click: async () => {
+                  const vals = [...new Set(vIn.value.split(/[,،]/).map((x) => x.trim()).filter(Boolean))];
+                  if (!vals.length) { mount(e2, errorBox('أدخل قيمة واحدة على الأقل.')); return; }
+                  const ok = await run(e2, 'catalog.add_attribute_values', { definition: attrDef.id, values: vals });
+                  if (ok) { c2(true); after(`أُضيفت القيم الجديدة لسمة ${attrDef.name}.`); }
+                } } }, 'حفظ القيمة')),
+            ]);
+            setTimeout(() => vIn.focus(), 30);
+          });
+        } } }, '+ قيمة جديدة');
+        return h('div.qd-inv-field', {}, h('div.qd-inline-actions', {}, h('span', {}, attrDef.name), addValBtn), s);
+      }), field('رمز الصنف', sku), field('السعر', vprice, 'فارغ = السعر المرجعي مع فروق القيم.')),
       h('small.qd-muted', {}, 'يرث المتغير الجديد مستويات التعبئة الفعالة بباركود داخلي جديد لكل مستوى.'),
       addErr,
       h('div.qd-modal-actions', {}, h('button.qd-btn-primary', { type: 'button', on: { click: async () => {

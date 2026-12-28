@@ -126,10 +126,10 @@
 .ab.del.arm { background: var(--ds-danger); border-color: var(--ds-danger); color: #fff; }
 
 /* الإجماليات الداكنة */
-.qp-tot { background: #0B2B22; color: #E6F4EE; border-radius: var(--ds-radius-md); padding: var(--ds-space-3); display: flex; flex-direction: column; gap: 6px; }
+.qp-tot { background: var(--ds-pos-tot-bg); color: var(--ds-pos-tot-fg); border-radius: var(--ds-radius-md); padding: var(--ds-space-3); display: flex; flex-direction: column; gap: 6px; }
 .qp-tot .r { display: flex; justify-content: space-between; align-items: center; gap: var(--ds-space-2); }
-.qp-tot .grand b { font-size: 22px; color: #6EE7B7; }
-.qp-tot .small { font-size: 11.5px; color: #9FC9B8; }
+.qp-tot .grand b { font-size: 22px; color: var(--ds-pos-tot-accent); }
+.qp-tot .small { font-size: 11.5px; color: var(--ds-pos-tot-muted); }
 .qp-tot .amber { color: #FBBF24; }
 .qp-tot .fp { font-family: var(--ds-font-mono); }
 .discbtn { min-height: 38px; padding: 0 var(--ds-space-3); border: 1px dashed #FBBF24; border-radius: var(--ds-radius-sm); background: transparent; color: #FBBF24; cursor: pointer; font: inherit; font-size: var(--ds-text-sm); }
@@ -466,3 +466,9 @@ tr.qp-win td { background: var(--ds-ok-bg); }
 .qp-kiosk-bar { height: 5px; border-radius: 999px; background: var(--ds-surface-soft); overflow: hidden; }
 .qp-kiosk-bar-fill { height: 100%; width: 100%; background: var(--ds-accent); animation: qp-kiosk-cd 7.5s linear forwards; transform-origin: right; }
 @keyframes qp-kiosk-cd { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* Mobile 390px POS Scan Row Wrap Safety */
+@media (max-width: 640px) {
+  .qp-srow { flex-wrap: wrap; }
+  .qp-scan { flex: 1 1 100%; min-width: 0; }
+}

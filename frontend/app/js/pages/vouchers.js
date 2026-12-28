@@ -45,7 +45,9 @@ registerPage('vouchers', (container) => {
     const newBtn = (k, label) => (hasAny([PERM[k]]) ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => openDraft(null, k) } }, label) : null);
     const box = h('div');
     const head = h('div.qd-inv-head', {}, h('h1', {}, 'سندات القبض والصرف'),
-      newBtn('receipt', '+ سند قبض'), newBtn('disbursement', '+ سند صرف'), newBtn('account_receipt', '+ قبض على حساب'), newBtn('account_disbursement', '+ صرف على حساب'));
+      newBtn('receipt', '+ سند قبض'), newBtn('disbursement', '+ سند صرف'), newBtn('account_receipt', '+ قبض على حساب'), newBtn('account_disbursement', '+ صرف على حساب'),
+      hasAny(['payments.collect']) ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => openDraft(null, 'account_receipt', { channel: 'transfer', description: 'إشعار إضافة بنكي' }) } }, '+ إشعار إضافة بنكي') : null,
+      hasAny(['payments.disburse']) ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => openDraft(null, 'account_disbursement', { channel: 'transfer', description: 'إشعار خصم بنكي' }) } }, '+ إشعار خصم بنكي') : null);
     const tabs = filterChips([['list', 'السندات'], ['unallocated', 'دفعات غير مخصصة']], tab, (k) => { tab = k; showList(); });
     if (tab === 'unallocated') { mount(page, [head, tabs, box]); unallocated(box); return; }
     const reload = () => { table.reload(); };
@@ -133,7 +135,7 @@ registerPage('vouchers', (container) => {
     lk.items = allOpen.filter((i) => i.side === side && Number(i.open) > 0);
   }
 
-  async function openDraft(id, k) {
+  async function openDraft(id, k, preset = null) {
     mount(page, skeleton(5));
     mount(msg, []);
     try {
@@ -149,8 +151,9 @@ registerPage('vouchers', (container) => {
         splits: (b.splits || []).map((s) => ({ ...emptySplit(), ...s, amount: s.amount ?? '', reference: s.reference || '', value_date: s.value_date || '' })),
         alloc: Object.fromEntries((b.allocations || []).map((a) => [a.item, a.amount ?? ''])),
         adjKind: b.adjustment?.kind || '', adjAmount: b.adjustment?.amount ?? '',
-        treasury: b.treasury || '', account: b.account || '', amount: b.amount ?? '', channel: b.channel || 'cash', reference: b.reference || '',
-        value_date: b.value_date || '', cost_center: b.cost_center || '', description: b.description || '', dirty: false,
+        treasury: b.treasury || (preset?.channel === 'transfer' ? (lk.treasuries.find((t) => t.kind === 'bank')?.id || '') : ''),
+        account: b.account || '', amount: b.amount ?? '', channel: b.channel || preset?.channel || 'cash', reference: b.reference || '',
+        value_date: b.value_date || '', cost_center: b.cost_center || '', description: b.description || preset?.description || '', dirty: false,
       };
       if (!isAccount(kd) && !doc.splits.length) doc.splits.push(emptySplit());
       await loadItems();

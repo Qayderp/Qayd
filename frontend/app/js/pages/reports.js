@@ -1,8 +1,7 @@
-// المحاسبة ← التقارير المالية (R6-3 الجزء ج، حسب النموذج المعتمد R6-3C):
-// ميزان المراجعة الشجري، كشف الحساب برصيد جارٍ، قائمة الدخل بالمقارنة، قائمة المركز المالي، أعمار الذمم.
-// كل تقرير يُجلب عند فتحه أو تغيير مرشحاته (بلا نسخة قديمة)، ويُطبع A4 ويُصدَّر CSV بالدالة الموحدة في report-common.js.
-// كل مبلغ من القيود المرحّلة فقط. المركز المالي للشركة كلها: نطاق الفرع يُمنع في الخادم (COMPANY_SCOPE_REQUIRED) والواجهة تقول ذلك.
-import { h, mount , skeleton } from '../dom.js';
+// المحاسبة ← التقارير المالية (R6-3 الجزء ج + المرحلتان 3 و 4.5):
+// ميزان المراجعة الشجري والشهري، الأستاذ العام المعزز، دفتر اليومية المخصّص، يومية الصندوق،
+// قائمة الدخل والمركز المالي المقارن (سنتان)، القوائم الكلاسيكية حرف T، التدفقات، الموازنة، الرقابة، وأعمار الذمم.
+import { h, mount, skeleton } from '../dom.js';
 import { list } from '../api.js';
 import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
@@ -14,12 +13,28 @@ import { base, day, today, loadAll, branchName } from './accounting-common.js';
 import {
   companyName, companyScope, scopeBranches, downloadCsv, num, printReport, PRESETS, presetRange, previousPeriod, lastYear, periodText, amt, addDays,
 } from './report-common.js';
+import {
+  renderDailyTreasury, renderEnhancedLedger, renderCostCenterLedger, renderMonthlyTrialBalance,
+  renderPartyStatement, renderClassicStatements, renderCashFlow, renderBudgetVsActual, renderAuditControls,
+  renderJournalBook, renderComparativeBalanceSheet,
+} from './reports-pro.js';
 
 const REPORTS = [
-  ['tb', 'ميزان المراجعة', 'الأرصدة الافتتاحية والحركة والختامية لكل حساب، بمستوى الشجرة الذي تختاره.'],
-  ['st', 'كشف حساب', 'حركة حساب أو مجموعة برصيد أول المدة والرصيد الجاري، وكل سطر يفتح قيده.'],
-  ['pl', 'قائمة الدخل', 'مجمل الربح والربح التشغيلي وصافي الربح، مع المقارنة بفترة سابقة.'],
+  ['tb', 'ميزان المراجعة (سنوي وشجري)', 'الأرصدة الافتتاحية والحركة والختامية لكل حساب، بمستوى الشجرة الذي تختاره.'],
+  ['tbm', 'ميزان المراجعة الشهري (12 شهراً)', 'حركة وصافي كل حساب أفقياً عبر أشهر السنة الـ 12 مع الإجمالي السنوي.'],
+  ['el', 'دفتر الأستاذ العام المعزز', 'أستاذ رئيسي/فرعي/عمليات مع الحساب المقابل، تصفير الافتتاحي، تجميع المكرر، وبحث الشرح وإخفاء الأعمدة.'],
+  ['jb', 'دفتر اليومية المخصّص', 'سجل القيود اليومية مع فلترة بالحد الأدنى للمبلغ والبيان وإخفاء الأعمدة والنقر المزدوج للقيد.'],
+  ['st', 'كشف حساب (كلاسيكي)', 'حركة حساب برصيد أول المدة والرصيد الجاري، وكل سطر يفتح قيده.'],
+  ['cash', 'يومية الصندوق والبنك (بعمودين)', 'عرض جانبي للوارد مقابل الصادر بـ 3 أوضاع وفلتر الحساب المقابل والنقر المزدوج للقيد.'],
+  ['party', 'كشف حساب عميل / مورد', 'حركات الفواتير والسندات والرصيد الجاري لأي عميل أو مورد مع التصدير والطباعة.'],
+  ['cc', 'دفتر أستاذ مراكز التكلفة', 'تحليل الحركات والقيود المربوطة بمراكز التكلفة مع الإجماليات والوصول لأصل القيد.'],
+  ['pl', 'قائمة الدخل المقارنة', 'مجمل الربح والربح التشغيلي وصافي الربح، مع المقارنة بفترة سابقة.'],
   ['bs', 'قائمة المركز المالي', 'الأصول والالتزامات متداولة وغير متداولة، وحقوق الملكية، بتاريخ تختاره.'],
+  ['bsc', 'المركز المالي المقارن (سنتان)', 'مقارنة أرصدة الأصول والالتزامات وحقوق الملكية بين تاريخين مع الفارق ونسبة التغيّر %.'],
+  ['classic', 'القوائم الكلاسيكية (حرف T + إيضاحات)', 'حساب المتاجرة، الأرباح والخسائر، والميزانية العمومية بشكل حرف T مع الإيضاحات التلقائية.'],
+  ['cf', 'قائمة التدفقات النقدية والشيكات', 'التدفقات التشغيلية والاستثمارية والتمويلية بالإضافة لتدفقات الشيكات المستحقة.'],
+  ['bva', 'الموازنة التقديرية مقابل الفعلي', 'مقارنة الموازنات المرصودة لكل حساب بالمصروف/الإيراد الفعلي ونسبة التنفيذ.'],
+  ['audit', 'المراجعة الداخلية والرقابة والاستعادة', 'فحص القيود المراجعة وغير المراجعة والمسودات غير المرحّلة والمصروفات واستعادة الملغاة.'],
   ['ag', 'أعمار الذمم', 'المدينة والدائنة بشرائح الاستحقاق لكل طرف، مطابقة لرصيد الدفتر.'],
 ];
 const TITLE = Object.fromEntries(REPORTS.map(([k, t]) => [k, t]));
@@ -33,6 +48,7 @@ registerPage('reports', (container) => {
   const all = companyScope('reports.finance');
   const myBranches = scopeBranches('reports.finance');
   const [from0, to0] = presetRange('month');
+  const curYr = Number(today().slice(0, 4)) || 2026;
   const st = {
     view: 'hub',
     f: { preset: 'month', from: from0, to: to0, branch: '' },
@@ -40,9 +56,19 @@ registerPage('reports', (container) => {
     stm: { account: '', cc: '' },
     pl: { cmp: 'none', lv: 3 },
     bs: { asof: today(), cmp: 'none', detail: 'groups' },
+    bsc: { asOf: today(), prevAsOf: `${curYr - 1}-12-31` },
+    jb: { minAmount: '', q: '', hiddenCols: new Set() },
     ag: { kind: 'receivable', asof: today() },
+    cash: { treasury: '', mode: 'detailed', counter: '' },
+    el: { account: '', counter: '', cc: '', q: '', unposted: false, hideOpen: false, groupDup: false, hiddenCols: new Set() },
+    cc: { center: '' },
+    tbm: { year: curYr },
+    party: { id: '' },
+    classic: { sub: 'trading' },
+    bva: { year: curYr },
+    audit: { mode: 'unreviewed' },
   };
-  let seq = 0; // كل تحميل يلغي أثر ما قبله إن وصل متأخراً
+  let seq = 0;
 
   const scopeText = () => (st.f.branch ? `فرع ${branchName(st.f.branch)}` : all ? 'كل الفروع' : 'كل فروعك');
   const q = (o) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o)) if (v) p.set(k, v); const s = p.toString(); return s ? `?${s}` : ''; };
@@ -50,7 +76,6 @@ registerPage('reports', (container) => {
   const back = () => h('button.qd-link-btn.qd-inv-back', { type: 'button', on: { click: () => go('hub') } }, '‹ التقارير المالية');
   const go = (v) => { st.view = v; render(); };
 
-  // ——— المرشحات ———
   function select(label, options, value, onPick, cls = '') {
     return h(`label.qd-inv-field${cls}`, {}, h('span', {}, label),
       h('select', { 'aria-label': label, on: { change: (e) => onPick(e.target.value) } },
@@ -75,7 +100,6 @@ registerPage('reports', (container) => {
       dateInput('إلى', st.f.to, (v) => { st.f.to = v; st.f.preset = 'custom'; render(); }, { disabled: st.f.preset !== 'custom' }),
       branchSelect(), ...extra);
   }
-  /** ورقة التقرير: ترويسة، أدوات (شارة التوازن، CSV، طباعة)، والجدول. */
   function sheet(title, period, table, { tools = [], onCsv, onPrint } = {}) {
     return h('section.qd-card.qd-rep-doc', {},
       h('div.qd-rep-dochead', {}, h('div', {}, h('h2', {}, title)), h('div.qd-muted.qd-rep-meta', {}, h('div', {}, period), h('div', {}, `${scopeText()} · المبالغ بعملة الشركة`))),
@@ -96,10 +120,21 @@ registerPage('reports', (container) => {
     if (st.view === 'pl') return pl(seq);
     if (st.view === 'bs') return bs(seq);
     if (st.view === 'ag') return ag(seq);
+    const proCtx = { page, back, head, select, dateInput, sheet, failed, st, my: seq, getSeq: () => seq, render };
+    if (st.view === 'cash') return renderDailyTreasury(proCtx);
+    if (st.view === 'el') return renderEnhancedLedger(proCtx);
+    if (st.view === 'jb') return renderJournalBook(proCtx);
+    if (st.view === 'bsc') return renderComparativeBalanceSheet(proCtx);
+    if (st.view === 'cc') return renderCostCenterLedger(proCtx);
+    if (st.view === 'tbm') return renderMonthlyTrialBalance(proCtx);
+    if (st.view === 'party') return renderPartyStatement(proCtx);
+    if (st.view === 'classic') return renderClassicStatements(proCtx);
+    if (st.view === 'cf') return renderCashFlow(proCtx);
+    if (st.view === 'bva') return renderBudgetVsActual(proCtx);
+    if (st.view === 'audit') return renderAuditControls(proCtx);
     return hub();
   }
 
-  // ——— اللوحة ———
   function hub() {
     const bank = hasAny(['bank.reconcile']);
     mount(page, [
@@ -112,7 +147,6 @@ registerPage('reports', (container) => {
     ]);
   }
 
-  // ——— ميزان المراجعة ———
   async function tb(my) {
     const title = TITLE.tb;
     const lvSel = select('المستوى', [[1, '1 · الرئيسي'], [2, '2'], [3, '3'], [4, '4 · التفصيلي'], [5, '5']], st.tb.lv, (v) => { st.tb.lv = Number(v); render(); });
@@ -126,7 +160,6 @@ registerPage('reports', (container) => {
     if (my !== seq) return;
     const lv = st.tb.lv;
     const shown = rows.filter((r) => !st.tb.zero || [r.opening, r.debit, r.credit, r.closing].some((v) => Math.abs(Number(v)) > 0.0005));
-    // الإجمالي من الحسابات الطرفية في المستوى المختار فقط (المستوى نفسه، أو حساب قيد أقصر منه)، فلا يتكرر مبلغ
     const leaf = (r) => r.level === lv || r.is_posting;
     const T = { od: 0, oc: 0, md: 0, mc: 0, cd: 0, cc: 0 };
     for (const r of rows.filter(leaf)) {
@@ -157,11 +190,10 @@ registerPage('reports', (container) => {
           [...shown.map(line), ['', `الإجمالي (مستوى ${lv})`, T.od, T.oc, T.md, T.mc, T.cd, T.cc]]),
         onPrint: () => printReport({ title, period, scope: scopeText(), table: table(true), wide: true }),
       }),
-      h('p.qd-muted.qd-inv-note', {}, 'المجموعات بخط عريض تجمع أبناءها، والإجمالي يجمع حسابات المستوى المختار فقط فلا يتكرر مبلغ. اضغط على أي حساب لتفتح كشفه بالفترة نفسها. على الجهاز اللوحي تختفي أعمدة الافتتاحي، وتعود في الطباعة.'),
+      h('p.qd-muted.qd-inv-note', {}, 'المجموعات بخط عريض تجمع أبناءها، والإجمالي يجمع حسابات المستوى المختار فقط فلا يتكرر مبلغ. اضغط على أي حساب لتفتح كشفه بالفترة نفسها.'),
     ]);
   }
 
-  // ——— كشف الحساب ———
   async function stmt(my) {
     const title = TITLE.st;
     mount(page, loading(title));
@@ -214,7 +246,7 @@ registerPage('reports', (container) => {
           lines.length ? null : h('tr', {}, h('td.qd-rep-empty', { colspan: cols.length }, 'لا حركة في هذه الفترة.')),
           next ? null : h('tr.qd-rep-total', {}, h('td', {}, st.f.to), h('td', { colspan: span }, 'مجموع الحركة والرصيد الختامي'), h('td.qd-num', {}, money(dr)), h('td.qd-num', {}, money(cr)), h('td.qd-num', {}, balText(closing)))));
     }
-    async function loadRest() { while (next) await more(); } // eslint-disable-line no-await-in-loop
+    async function loadRest() { while (next) await more(); }
     async function csv() {
       await loadRest();
       const lines = rows.filter((r) => r.row_kind === 'line');
@@ -242,7 +274,6 @@ registerPage('reports', (container) => {
     mount(page, [back(), head(title), bar,
       st.stm.cc ? h('p.qd-muted.qd-rep-ccnote', {}, 'مع مرشح مركز التكلفة يُحسب رصيد أول المدة من سطور هذا المركز فقط، لا من رصيد الحساب كله.') : null,
       box,
-      h('p.qd-muted.qd-inv-note', {}, 'اضغط رقم القيد لتعرض سطوره. القيد المعكوس عليه شارة «معكوس»، وأثره وأثر عكسه ظاهران كلاهما. لكشف عميل أو مورد بعينه استعمل كشف الطرف من بطاقته.'),
     ]);
   }
   async function showEntry(id) {
@@ -261,8 +292,7 @@ registerPage('reports', (container) => {
     ]));
   }
 
-  // ——— قائمة الدخل ———
-  const PL_ORDER = ['41', '51', '52', '42', '53']; // مجموعات المستوى الثاني في قالب الدليل الإصدار 2 (C-5)
+  const PL_ORDER = ['41', '51', '52', '42', '53'];
   async function pl(my) {
     const title = TITLE.pl;
     const ranges = [[st.f.from, st.f.to]];
@@ -294,7 +324,7 @@ registerPage('reports', (container) => {
     const sales = (i) => g('41', i);
     const cmp = ranges.length > 1;
     const pct = (a, i) => (sales(i) ? `${((a / sales(i)) * 100).toFixed(1)}٪` : '');
-    const rowsOut = []; // [label, kind, values[], code]
+    const rowsOut = [];
     const walk = (n) => {
       const d = depth(n);
       if (d > st.pl.lv) return;
@@ -328,11 +358,9 @@ registerPage('reports', (container) => {
           rowsOut.map((r) => [`${r.code ? `${r.code} ` : ''}${r.label}`, num(r.vals[0]), pct(r.vals[0], 0), ...(cmp ? [num(r.vals[1]), num(r.vals[0] - r.vals[1])] : [])])),
         onPrint: () => printReport({ title, period, scope: scopeText(), table: table() }),
       }),
-      h('p.qd-muted.qd-inv-note', {}, 'الترتيب من مجموعات المستوى الثاني في الدليل: إيرادات النشاط، ثم تكلفة المبيعات ومجمل الربح، ثم المصروفات التشغيلية والربح التشغيلي، ثم الإيرادات الأخرى والخسائر. «الفترة السابقة المماثلة» هي الشهر السابق كاملاً حين تكون الفترة شهراً كاملاً، وإلا العدد نفسه من الأيام قبل بدايتها مباشرة.'),
     ]);
   }
 
-  // ——— قائمة المركز المالي ———
   async function bs(my) {
     const title = TITLE.bs;
     const asofIn = dateInput('كما في', st.bs.asof, (v) => { st.bs.asof = v; render(); }, { max: today() });
@@ -340,7 +368,7 @@ registerPage('reports', (container) => {
       select('المقارنة', [['none', 'بلا مقارنة'], ['prevm', 'نهاية الشهر السابق'], ['prevy', 'نهاية السنة السابقة']], st.bs.cmp, (v) => { st.bs.cmp = v; render(); }),
       select('التفصيل', [['groups', 'المجموعات'], ['accounts', 'الحسابات التفصيلية']], st.bs.detail, (v) => { st.bs.detail = v; render(); }));
     if (!all) {
-      mount(page, [back(), head(title), h('div.qd-card.qd-rep-scope', {}, 'قائمة المركز المالي للشركة كلها، ونطاق صلاحيتك فرع فقط. يمكنك قراءة ميزان المراجعة وقائمة الدخل لفرعك.')]);
+      mount(page, [back(), head(title), h('div.qd-card.qd-rep-scope', {}, 'قائمة المركز المالي للشركة كلها، ونطاق صلاحيتك فرع فقط.')]);
       return;
     }
     const a = st.bs.asof;
@@ -406,11 +434,9 @@ registerPage('reports', (container) => {
           out.map((r) => [`${r.code ? `${r.code} ` : ''}${r.label}`, ...(r.vals || []).map((x) => num(x))])),
         onPrint: () => printReport({ title, period, scope: 'كل الفروع', table: table() }),
       }),
-      h('p.qd-muted.qd-inv-note', {}, 'التصنيف متداول وغير متداول من مجموعة المستوى الثاني لكل حساب، فالحساب الذي تضيفه تحتها يظهر في مكانه. الرصيد المعاكس لطبيعة القسم يظهر بين قوسين، مثل مجمع الإهلاك تحت الأصول.'),
     ]);
   }
 
-  // ——— أعمار الذمم ———
   async function ag(my) {
     const title = st.ag.kind === 'receivable' ? 'أعمار الذمم المدينة' : 'أعمار الذمم الدائنة';
     const bar = h('div.qd-card.qd-rep-bar', {},
@@ -445,10 +471,8 @@ registerPage('reports', (container) => {
           [...rows.map((r) => [r.name, ...B.map(([k]) => num(r[k])), num(r.total)]), ['الإجمالي', ...B.map(([k]) => T[k]), T.total]]),
         onPrint: () => printReport({ title, period, scope: scopeText(), table: table() }),
       }),
-      h('p.qd-muted.qd-inv-note', {}, 'العمر من تاريخ الاستحقاق، والبند بلا أجل يستحق يوم قيده. المفتوح محسوب كما في التاريخ المختار: ما سُدد أو خُصص بعده لا يُنقصه، فيطابق رصيد الدفتر في ذلك اليوم.'),
     ]);
   }
 
   render();
 });
-

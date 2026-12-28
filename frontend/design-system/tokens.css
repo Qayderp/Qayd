@@ -771,3 +771,216 @@ th.num {
     transform: none !important;
   }
 }
+
+/* ==========================================================================
+   DS-08: Per-Theme Dashboard, Hero CTA, Sidebar Submenu & Chart Tokens
+   Single Source of Truth so editing any theme color updates every chart,
+   sidebar indicator, hero action, and modal across all screens at once.
+   ========================================================================== */
+
+:root, html.t-emerald {
+  --ds-sb-indicator: #C9A24A;
+  --ds-sb-sub-border: rgba(255, 255, 255, 0.16);
+  --ds-sb-sub-fg: rgba(236, 253, 245, 0.78);
+  --ds-sb-sub-hover-bg: rgba(255, 255, 255, 0.08);
+  --ds-sb-sub-hover-fg: #FFFFFF;
+  --ds-sb-sub-active-bg: rgba(201, 162, 74, 0.22);
+  --ds-sb-sub-active-fg: #F4E6BB;
+
+  --ds-hero-radius: 22px;
+  --ds-hero-cta-bg: #A7F3D0;
+  --ds-hero-cta-fg: #022C22;
+  --ds-hero-sec-bg: rgba(255, 255, 255, 0.10);
+  --ds-hero-sec-fg: #FFFFFF;
+  --ds-hero-sec-border: rgba(255, 255, 255, 0.24);
+  --ds-hero-badge-bg: rgba(255, 255, 255, 0.14);
+  --ds-hero-badge-fg: #F4E6BB;
+  --ds-hero-badge-border: rgba(201, 162, 74, 0.45);
+
+  --ds-chart-primary: #04392B;
+  --ds-chart-bar-soft: #B7D4C9;
+  --ds-chart-bar-peak: #04392B;
+  --ds-chart-secondary: #C9A24A;
+  --ds-chart-accent: #10B981;
+  --ds-chart-track: #E4F3ED;
+}
+
+html.dark.t-emerald {
+  --ds-sb-indicator: #D9B86A;
+  --ds-sb-sub-border: rgba(236, 253, 245, 0.14);
+  --ds-sb-sub-fg: rgba(194, 229, 216, 0.8);
+  --ds-sb-sub-hover-bg: rgba(52, 211, 153, 0.10);
+  --ds-sb-sub-hover-fg: #ECFDF5;
+  --ds-sb-sub-active-bg: rgba(217, 184, 106, 0.18);
+  --ds-sb-sub-active-fg: #F6E3AE;
+
+  --ds-chart-primary: #34D399;
+  --ds-chart-bar-soft: rgba(52, 211, 153, 0.28);
+  --ds-chart-bar-peak: #34D399;
+  --ds-chart-secondary: #D9B86A;
+  --ds-chart-accent: #10B981;
+  --ds-chart-track: #162B24;
+}
+
+html.t-violet {
+  --ds-sb-indicator: #5B3DF5;
+  --ds-sb-sub-border: #E2E7F4;
+  --ds-sb-sub-fg: #525B78;
+  --ds-sb-sub-hover-bg: #F4F6FC;
+  --ds-sb-sub-hover-fg: #141726;
+  --ds-sb-sub-active-bg: #EFEBFD;
+  --ds-sb-sub-active-fg: #5B3DF5;
+
+  --ds-hero-radius: 26px;
+  --ds-hero-cta-bg: #FFFFFF;
+  --ds-hero-cta-fg: #4628D8;
+  --ds-hero-sec-bg: rgba(255, 255, 255, 0.16);
+  --ds-hero-sec-fg: #FFFFFF;
+  --ds-hero-sec-border: rgba(255, 255, 255, 0.28);
+  --ds-hero-badge-bg: rgba(255, 255, 255, 0.20);
+  --ds-hero-badge-fg: #FFFFFF;
+  --ds-hero-badge-border: rgba(255, 255, 255, 0.30);
+
+  --ds-chart-primary: #5B3DF5;
+  --ds-chart-bar-soft: #DCD6FE;
+  --ds-chart-bar-peak: #5B3DF5;
+  --ds-chart-secondary: #10B981;
+  --ds-chart-accent: #F59E0B;
+  --ds-chart-track: #ECEFF8;
+}
+
+html.dark.t-violet {
+  --ds-sb-indicator: #A594FF;
+  --ds-sb-sub-border: #2A3044;
+  --ds-sb-sub-fg: #949EB8;
+  --ds-sb-sub-hover-bg: rgba(165, 148, 255, 0.12);
+  --ds-sb-sub-hover-fg: #F4F6FC;
+  --ds-sb-sub-active-bg: rgba(139, 115, 255, 0.22);
+  --ds-sb-sub-active-fg: #C4B8FF;
+
+  --ds-hero-cta-bg: #FFFFFF;
+  --ds-hero-cta-fg: #4328D6;
+
+  --ds-chart-primary: #A594FF;
+  --ds-chart-bar-soft: rgba(165, 148, 255, 0.24);
+  --ds-chart-bar-peak: #A594FF;
+  --ds-chart-secondary: #34D399;
+  --ds-chart-accent: #FBBF24;
+  --ds-chart-track: #23283B;
+}
+
+html.t-cloud {
+  --ds-sb-indicator: #0F1115;
+  --ds-sb-sub-border: #DCE4EE;
+  --ds-sb-sub-fg: #4B5565;
+  --ds-sb-sub-hover-bg: #F1F5F9;
+  --ds-sb-sub-hover-fg: #0F1115;
+  --ds-sb-sub-active-bg: #E8EEF5;
+  --ds-sb-sub-active-fg: #0F1115;
+
+  --ds-hero-radius: 24px;
+  --ds-hero-cta-bg: #0F1115;
+  --ds-hero-cta-fg: #FFFFFF;
+  --ds-hero-sec-bg: rgba(255, 255, 255, 0.78);
+  --ds-hero-sec-fg: #0F1115;
+  --ds-hero-sec-border: #DCE4EE;
+  --ds-hero-badge-bg: #FFFFFF;
+  --ds-hero-badge-fg: #0F1115;
+  --ds-hero-badge-border: #DCE4EE;
+
+  --ds-chart-primary: #0F1115;
+  --ds-chart-bar-soft: #DCE4EE;
+  --ds-chart-bar-peak: #0F1115;
+  --ds-chart-secondary: #6366F1;
+  --ds-chart-accent: #047857;
+  --ds-chart-track: #EDF2F7;
+}
+
+html.dark.t-cloud {
+  --ds-sb-indicator: #F8FAFC;
+  --ds-sb-sub-border: #282F42;
+  --ds-sb-sub-fg: #94A3B8;
+  --ds-sb-sub-hover-bg: #1D2230;
+  --ds-sb-sub-hover-fg: #F8FAFC;
+  --ds-sb-sub-active-bg: #23293A;
+  --ds-sb-sub-active-fg: #FFFFFF;
+
+  --ds-hero-cta-bg: #F8FAFC;
+  --ds-hero-cta-fg: #0C0F16;
+  --ds-hero-sec-bg: rgba(255, 255, 255, 0.08);
+  --ds-hero-sec-fg: #F8FAFC;
+  --ds-hero-sec-border: rgba(255, 255, 255, 0.16);
+  --ds-hero-badge-bg: rgba(255, 255, 255, 0.10);
+  --ds-hero-badge-fg: #F8FAFC;
+  --ds-hero-badge-border: rgba(255, 255, 255, 0.18);
+
+  --ds-chart-primary: #F8FAFC;
+  --ds-chart-bar-soft: #282F42;
+  --ds-chart-bar-peak: #F8FAFC;
+  --ds-chart-secondary: #818CF8;
+  --ds-chart-accent: #34D399;
+  --ds-chart-track: #1D2230;
+}
+
+/* === DS-09: QAYD Brand Logo & POS Totals Tokens (All 6 Variants) === */
+:root,
+html.t-emerald {
+  --ds-logo-p: #0B3D2E;
+  --ds-logo-a: #C9A24A;
+  --ds-logo-mob-p: #F6F3EA;
+  --ds-logo-mob-a: #C9A24A;
+  --ds-pos-tot-bg: #0B2B22;
+  --ds-pos-tot-fg: #E6F4EE;
+  --ds-pos-tot-accent: #6EE7B7;
+  --ds-pos-tot-muted: #9FC9B8;
+}
+html.dark.t-emerald {
+  --ds-logo-p: #F6F3EA;
+  --ds-logo-a: #D9B86A;
+  --ds-logo-mob-p: #F6F3EA;
+  --ds-logo-mob-a: #D9B86A;
+  --ds-pos-tot-bg: #071E17;
+  --ds-pos-tot-fg: #ECFDF5;
+  --ds-pos-tot-accent: #6EE7B7;
+  --ds-pos-tot-muted: #86BFA9;
+}
+html.t-violet {
+  --ds-logo-p: #5B3DF5;
+  --ds-logo-a: #10B981;
+  --ds-logo-mob-p: #5B3DF5;
+  --ds-logo-mob-a: #10B981;
+  --ds-pos-tot-bg: linear-gradient(135deg, #4325D9, #6D4BFF);
+  --ds-pos-tot-fg: #FFFFFF;
+  --ds-pos-tot-accent: #C4B5FD;
+  --ds-pos-tot-muted: rgba(255, 255, 255, 0.78);
+}
+html.dark.t-violet {
+  --ds-logo-p: #F4F6FC;
+  --ds-logo-a: #A594FF;
+  --ds-logo-mob-p: #F4F6FC;
+  --ds-logo-mob-a: #A594FF;
+  --ds-pos-tot-bg: linear-gradient(135deg, #2A197A, #4B2FD4);
+  --ds-pos-tot-fg: #F4F6FC;
+  --ds-pos-tot-accent: #C4B5FD;
+  --ds-pos-tot-muted: rgba(244, 246, 252, 0.76);
+}
+html.t-cloud {
+  --ds-logo-p: #0F1115;
+  --ds-logo-a: #6366F1;
+  --ds-logo-mob-p: #0F1115;
+  --ds-logo-mob-a: #6366F1;
+  --ds-pos-tot-bg: #0F172A;
+  --ds-pos-tot-fg: #F8FAFC;
+  --ds-pos-tot-accent: #38BDF8;
+  --ds-pos-tot-muted: #94A3B8;
+}
+html.dark.t-cloud {
+  --ds-logo-p: #F8FAFC;
+  --ds-logo-a: #818CF8;
+  --ds-logo-mob-p: #F8FAFC;
+  --ds-logo-mob-a: #818CF8;
+  --ds-pos-tot-bg: #111827;
+  --ds-pos-tot-fg: #F8FAFC;
+  --ds-pos-tot-accent: #818CF8;
+  --ds-pos-tot-muted: #94A3B8;
+}

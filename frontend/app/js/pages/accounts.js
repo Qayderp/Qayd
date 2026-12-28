@@ -21,6 +21,7 @@ const MAX_LEVEL = 4; // عروض الأرقام 1،1،2،3: المستوى ال�
 const TERM = { current: 'متداول', non_current: 'غير متداول' };
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'TND', 'EGP', 'TRY', 'AED', 'SAR'];
 const CONTROL = { treasury: 'رقابي: خزائن', receivable: 'رقابي: ذمم مدينة', payable: 'رقابي: ذمم دائنة', inventory: 'رقابي: مخزون', custody: 'رقابي: عهدة' };
+const CLOSING = { trading: 'حساب المتاجرة', pl: 'الأرباح والخسائر', balance_sheet: 'الميزانية العمومية' };
 const isPhone = () => window.matchMedia('(max-width: 768px)').matches;
 
 export async function loadAll(path) {
@@ -70,6 +71,11 @@ registerPage('accounts', (container) => {
   let tree = null;
   let rules = new Map(); // معرّف الحساب ← أبعاده الإلزامية
   let dimensions = [];
+  let budgets = new Map(); // معرّف الحساب ← موازنة السنة الحالية
+  const curYear = new Date().getFullYear();
+  let ctxMenu = null;
+  const closeCtx = () => { if (ctxMenu) { ctxMenu.remove(); ctxMenu = null; } };
+  document.addEventListener('click', closeCtx);
 
   const count = h('span.qd-muted');
   const searchBox = h('input.qd-search-input', { type: 'search', placeholder: 'ابحث بالاسم أو الرقم', autocomplete: 'off', 'aria-label': 'بحث في الدليل' });
@@ -97,6 +103,11 @@ registerPage('accounts', (container) => {
       node.is_posting ? null : h('span.qd-chip', {}, 'تجميعي'),
       node.status === 'active' ? null : h('span.qd-chip.qd-chip-danger', {}, statusLabel(node.status)),
       node.control_kind ? h('span.qd-chip.qd-chip-info', {}, 'رقابي') : null,
+      node.require_cost_center ? h('span.qd-chip.qd-chip-warn', {}, 'مركز تكلفة إجباري') : null,
+      canAdd(node) ? h('button.qd-coa-quickadd', {
+        type: 'button', title: 'إضافة حساب فرعي مباشر',
+        on: { click: (ev) => { ev.stopPropagation(); selectedId = node.id; paintDetail(); openAdd(node); } },
+      }, '+ فرعي') : null,
     ];
   }
 
@@ -112,6 +123,35 @@ registerPage('accounts', (container) => {
       expandAll: Boolean(query.trim()),
       onActivate: (a) => { selectedId = a.id; tree.reload(); paintDetail(); if (isPhone()) openSheet(a); },
     });
+    treeBox.querySelectorAll('[data-key]').forEach((rowEl) => {
+      rowEl.addEventListener('contextmenu', (ev) => {
+        const node = byId.get(rowEl.getAttribute('data-key'));
+        if (!node) return;
+        ev.preventDefault();
+        selectedId = node.id;
+        paintDetail();
+        openContextMenu(node, ev.clientX, ev.clientY);
+      });
+    });
+  }
+
+  function openContextMenu(node, x, y) {
+    closeCtx();
+    const items = [];
+    if (canAdd(node)) items.push(h('button.qd-ctx-item', { type: 'button', on: { click: () => { closeCtx(); openAdd(node); } } }, `+ إضافة حساب فرعي تحت «${node.name}»`));
+    if (canManage) {
+      items.push(h('button.qd-ctx-item', { type: 'button', on: { click: () => { closeCtx(); openSettings(node); } } }, 'التوجيه الختامي ومركز التكلفة'));
+      items.push(h('button.qd-ctx-item', { type: 'button', on: { click: () => { closeCtx(); openBudget(node); } } }, `الموازنة التقديرية (${curYear})`));
+      items.push(h('button.qd-ctx-item', { type: 'button', on: { click: () => { closeCtx(); openRename(node); } } }, 'تعديل الاسم'));
+    }
+    if (!items.length) return;
+    ctxMenu = h('div.qd-ctx-menu', { role: 'menu' }, ...items);
+    document.body.appendChild(ctxMenu);
+    const rect = ctxMenu.getBoundingClientRect();
+    const left = Math.max(8, Math.min(x, window.innerWidth - rect.width - 8));
+    const top = Math.max(8, Math.min(y, window.innerHeight - rect.height - 8));
+    ctxMenu.style.left = `${left}px`;
+    ctxMenu.style.top = `${top}px`;
   }
 
   function fact(label, value, ltr) {
@@ -146,6 +186,9 @@ registerPage('accounts', (container) => {
         fact('المستوى', `${levelOf(a)} من ${MAX_LEVEL}`),
         fact('التصنيف', a.term ? TERM[a.term] : accountTypeLabel(a.type)),
         fact('الحالة', statusLabel(a.status)),
+        fact('التوجيه الختامي', CLOSING[a.closing_statement] || 'تلقائي حسب النوع'),
+        fact('مركز التكلفة', a.require_cost_center ? 'إجباري' : 'اختياري'),
+        fact(`الموازنة (${curYear})`, budgets.has(a.id) ? Number(budgets.get(a.id)).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) : 'غير محددة', true),
         a.control_kind ? fact('القيد اليدوي', CONTROL[a.control_kind] || 'رقابي') : null,
       ),
       a.is_posting ? h('div.qd-coa-dims', {}, h('span.qd-muted', {}, 'أبعاد إلزامية: '),
@@ -158,6 +201,8 @@ registerPage('accounts', (container) => {
           h('p.qd-muted.qd-coa-hint', {}, 'الرقم يُعطى تلقائياً عند الحفظ.')]
         : h('p.qd-muted', {}, reason),
       canManage ? h('div.qd-coa-actions', {},
+        btn('التوجيه ومركز التكلفة', openSettings),
+        btn('الموازنة التقديرية', openBudget),
         btn('تعديل الاسم', openRename),
         btn(a.status === 'active' ? 'إيقاف الحساب' : 'تفعيل الحساب', toggleStatus, a.status === 'active' ? 'qd-btn-danger' : 'qd-btn-secondary'),
         a.is_posting ? btn('+ بُعد إلزامي', openRequire) : null) : null,
@@ -241,10 +286,60 @@ registerPage('accounts', (container) => {
     await act('accounts.release_dimension', { account: a.id, dimension: d.key, reason: why }, undefined, 'أُلغي إلزام البُعد على الحساب.');
   }
 
+  function openSettings(a) {
+    openDialog((panel, close) => {
+      const cs = h('select', { 'aria-label': 'التوجيه الختامي' },
+        ...Object.entries(CLOSING).map(([k, lbl]) => h('option', { value: k, selected: (a.closing_statement || 'balance_sheet') === k }, lbl)));
+      const reqCc = h('input', { type: 'checkbox', checked: Boolean(a.require_cost_center) });
+      const save = h('button.qd-btn-primary', { type: 'submit' }, 'حفظ الإعدادات');
+      mount(panel, h('form', { on: { submit: async (e) => {
+        e.preventDefault();
+        save.disabled = true;
+        const ok = await act('accounts.update_settings', { account: a.id, closing_statement: cs.value, require_cost_center: reqCc.checked }, undefined, 'حُفظت إعدادات الحساب.');
+        if (ok) close(true); else save.disabled = false;
+      } } },
+        h('h2', {}, `إعدادات «${a.name}»`),
+        h('p.qd-muted', {}, h('span', { dir: 'ltr' }, a.code)),
+        h('label', {}, 'التوجيه الختامي', cs),
+        h('label.qd-rep-check', {}, reqCc, 'إلزام اختيار مركز تكلفة عند القيد على هذا الحساب'),
+        h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(false) } }, 'إلغاء'), save)));
+    });
+  }
+
+  function openBudget(a) {
+    openDialog((panel, close) => {
+      const yr = h('input', { type: 'number', value: String(curYear), min: 2000, max: 2199, dir: 'ltr', 'aria-label': 'السنة المالية' });
+      const amt = h('input', { type: 'number', step: '0.001', min: '0', value: budgets.has(a.id) ? String(budgets.get(a.id)) : '', dir: 'ltr', placeholder: '0.000', 'aria-label': 'الموازنة السنوية' });
+      const notes = h('input', { maxlength: 300, placeholder: 'ملاحظات (اختياري)', 'aria-label': 'ملاحظات' });
+      const save = h('button.qd-btn-primary', { type: 'submit' }, 'حفظ الموازنة');
+      mount(panel, h('form', { on: { submit: async (e) => {
+        e.preventDefault();
+        const val = Number(amt.value);
+        if (!Number.isFinite(val) || val < 0) { toast('أدخل مبلغ موازنة صحيح.', { kind: 'error' }); return; }
+        save.disabled = true;
+        const payload = { account: a.id, fiscal_year: Number(yr.value), amount: val, ...(notes.value.trim() ? { notes: notes.value.trim() } : {}) };
+        const r = await command(`/api/v2/companies/${companyId}/commands/accounting.set_budget`, payload, { intent: `budget:${a.id}:${yr.value}` });
+        if (r.ok) { toast('حُفظت الموازنة التقديرية.', { kind: 'success' }); await refresh(); close(true); }
+        else { toast(accountingError(r.error), { kind: 'error' }); save.disabled = false; }
+      } } },
+        h('h2', {}, `الموازنة التقديرية — ${a.name}`),
+        h('label', {}, 'السنة المالية', yr),
+        h('label', {}, 'المبلغ السنوي المستهدف', amt),
+        h('label', {}, 'ملاحظات', notes),
+        h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(false) } }, 'إلغاء'), save)));
+    });
+  }
+
   async function load() {
     // تُجلب في كل تحميل: الدليل وقواعد الأبعاد والأبعاد معاً، بلا نسخة محفوظة من فتح سابق
     const base = `/api/v2/companies/${companyId}`;
-    const [accounts, ruleRows, dims] = await Promise.all([loadAll(path), loadAll(`${base}/dimension-rules`).catch(() => []), loadAll(`${base}/dimensions`).catch(() => [])]);
+    const [accounts, ruleRows, dims, bvaRows] = await Promise.all([
+      loadAll(path),
+      loadAll(`${base}/dimension-rules`).catch(() => []),
+      loadAll(`${base}/dimensions`).catch(() => []),
+      loadAll(`${base}/reports/budget-vs-actual?year=${curYear}`).catch(() => []),
+    ]);
+    budgets = new Map(bvaRows.map((b) => [b.account_id, b.budget_amount]));
     rules = new Map(ruleRows.map((r) => [r.id, r.dimensions || []]));
     dimensions = dims;
     byId = new Map();
@@ -291,7 +386,15 @@ registerPage('accounts', (container) => {
         const field = fieldErrorFor(err, 'name');
         if (field) { nameErr.textContent = field; name.focus(); mount(status, []); } else mount(status, errorBox(err.message));
       };
-      const done = (result) => close(result?.result?.id);
+      const done = async (result) => {
+        const newId = result?.result?.id;
+        if (newId && parent.closing_statement) {
+          await command(`/api/v2/companies/${companyId}/commands/accounts.update_settings`, {
+            account: newId, closing_statement: parent.closing_statement, require_cost_center: Boolean(parent.require_cost_center),
+          }, { intent: `inherit:${newId}` }).catch(() => {});
+        }
+        close(newId);
+      };
 
       async function submit(e) {
         e.preventDefault();

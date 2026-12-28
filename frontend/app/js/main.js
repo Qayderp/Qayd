@@ -2,9 +2,11 @@
 import { get, post, setSignInHandler, clearEtagCache } from './api.js';
 import { h, mount } from './dom.js';
 import { icon } from './icons.js';
+import { qaydLogoSvg } from './theme-registry.js';
 import { TABS, sectionForPath } from './nav.js';
 import {
-  getState, setMe, setCompany, setBranches, setBranch, setPermissions, setTheme, hasAny,
+  getState, subscribe, setMe, setCompany, setBranches, setBranch, setPermissions,
+  setTheme, setUiTheme, setPrivacyMasked, hasAny,
 } from './state.js';
 import { mountRouter, navigate, currentPath, render as rerenderRoute } from './router.js';
 import { renderAuthFlow, setOnSignedIn } from './pages/auth.js';
@@ -22,7 +24,9 @@ import { renderPriceKiosk } from './pages/price-kiosk.js';
 
 const app = document.getElementById('app');
 
+setUiTheme(getState().uiTheme);
 setTheme(getState().theme);
+setPrivacyMasked(getState().privacyMasked);
 
 // مسارات روابط البريد (verify/reset/mfa-reset/mfa-cancel/invitation) تُقدَّم من static.js كـindex.html
 // نفسه على مسار خادم حقيقي (لا هاش SPA)؛ تُميَّز هنا بـlocation.pathname، والرمز نفسه في location.hash.
@@ -266,7 +270,7 @@ function renderShell() {
   }, icon(getState().theme === 'dark' ? 'sun' : 'moon'));
 
   const userMenu = h('div.qd-user-menu', {},
-    h('button.qd-icon-btn', { title: 'حسابي', on: { click: () => navigate('#/account') } }, icon('user-circle')),
+    h('button.qd-icon-btn', { title: 'حسابي وإعدادات المظهر', 'aria-label': 'حسابي وإعدادات المظهر', on: { click: () => navigate('#/account') } }, icon('user-circle')),
     h('span', {}, state.me.displayName),
     h('button.qd-icon-btn', {
       title: 'تسجيل الخروج',
@@ -290,18 +294,64 @@ function renderShell() {
 
   const notifBell = createNotificationsBell();
 
+  const privacyToggle = h('button.qd-icon-btn.qd-privacy-btn', {
+    type: 'button',
+    title: 'وضع الخصوصية (إخفاء الأرقام)',
+    'aria-label': 'وضع الخصوصية',
+    'aria-pressed': String(getState().privacyMasked),
+    on: {
+      click: () => {
+        setPrivacyMasked(!getState().privacyMasked);
+      },
+    },
+  }, icon('eye'));
+
+  let sidebarCollapsed = false;
+  try { sidebarCollapsed = localStorage.getItem('qayd_sidebar_collapsed') === '1'; } catch { /* ignore */ }
+
+  let shellEl = null;
+  const sidebarToggleBtn = h('button.qd-icon-btn.qd-sidebar-toggle', {
+    type: 'button',
+    title: sidebarCollapsed ? 'فتح القائمة الجانبية' : 'طي القائمة الجانبية',
+    'aria-label': sidebarCollapsed ? 'فتح القائمة الجانبية' : 'طي القائمة الجانبية',
+    'aria-expanded': String(!sidebarCollapsed),
+    on: {
+      click: () => {
+        sidebarCollapsed = !sidebarCollapsed;
+        try { localStorage.setItem('qayd_sidebar_collapsed', sidebarCollapsed ? '1' : '0'); } catch { /* ignore */ }
+        if (shellEl) shellEl.classList.toggle('is-sidebar-collapsed', sidebarCollapsed);
+        const lbl = sidebarCollapsed ? 'فتح القائمة الجانبية' : 'طي القائمة الجانبية';
+        sidebarToggleBtn.title = lbl;
+        sidebarToggleBtn.setAttribute('aria-label', lbl);
+        sidebarToggleBtn.setAttribute('aria-expanded', String(!sidebarCollapsed));
+        requestAnimationFrame(syncSectionArrows);
+      },
+    },
+  }, icon('panel-right'));
+
+  subscribe((st) => {
+    if (!shellEl || !shellEl.isConnected) return;
+    themeToggle.replaceChildren(icon(st.theme === 'dark' ? 'sun' : 'moon'));
+    privacyToggle.classList.toggle('is-active', st.privacyMasked);
+    privacyToggle.setAttribute('aria-pressed', String(st.privacyMasked));
+  });
+  privacyToggle.classList.toggle('is-active', getState().privacyMasked);
+
   const topbar = h('header.qd-topbar', {},
-    h('div.qd-brand', {}, icon('landmark'), h('span', {}, 'قيد')),
+    sidebarToggleBtn,
+    h('div.qd-brand', {}, h('span.qd-brand-mark', {}, qaydLogoSvg(26)), h('span.qd-brand-text', {}, 'قيد', h('small.qd-brand-en', {}, 'QAYD'))),
     companySelect,
     state.branches.length ? branchSelect : null,
     h('div.qd-topbar-spacer'),
     quickJumpBtn,
     notifBell.button,
+    privacyToggle,
     themeToggle,
     userMenu,
   );
 
-  mount(app, h('div.qd-shell', {}, topbar, sidebarEl, contentEl, bottomNavEl));
+  shellEl = h(`div.qd-shell${sidebarCollapsed ? '.is-sidebar-collapsed' : ''}`, {}, topbar, sidebarEl, contentEl, bottomNavEl);
+  mount(app, shellEl);
 
   paintSections();
   mountRouter(pageEl, {
