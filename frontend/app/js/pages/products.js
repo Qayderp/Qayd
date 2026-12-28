@@ -324,7 +324,7 @@ registerPage('products', (container) => {
               } } }, 'استعادة المحذوفة') : null),
             h('div.qd-table-wrap', {},
               h('table.qd-table.qd-var-table', {},
-                h('thead', {}, h('tr', {}, h('th', {}, 'المتغير'), h('th', {}, 'السعر'), h('th', {}, 'الباركود'), h('th', {}, 'SKU'), h('th', {}, ''))),
+                h('thead', {}, h('tr', {}, h('th', {}, 'المتغير'), h('th', {}, 'السعر'), h('th', {}, 'الباركود'), h('th', {}, 'رمز الصنف'), h('th', {}, ''))),
                 h('tbody', {}, ...activeCombos.map((combo) => {
                   const k = comboKey(combo);
                   if (!variantEdits.has(k)) variantEdits.set(k, { price: '', barcode: '', sku: '', excluded: false });

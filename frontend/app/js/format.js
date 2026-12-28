@@ -5,10 +5,12 @@ const MONEY = new Intl.NumberFormat('en-US', { minimumFractionDigits: 3, maximum
 const INT = new Intl.NumberFormat('en-US');
 
 /** مبلغ بثلاث منازل بأرقام لاتينية، مع رمز العملة إن أُعطي (لا يفرض موضعه، النص العربي عادة بعده). */
+const CUR_LABEL = { LYD: 'د.ل' };
 export function money(value, currency) {
   const n = Number(value);
   const formatted = MONEY.format(Number.isFinite(n) ? n : 0);
-  return currency ? `${formatted} ${currency}` : formatted;
+  const sym = currency ? (CUR_LABEL[currency] || currency) : '';
+  return sym ? `${formatted} ${sym}` : formatted;
 }
 
 export function int(value) {

@@ -289,14 +289,14 @@ export async function renderItemCard(page, id, { onBack, canManage = false, tab 
       const vLabel = v.label || (v.values || []).map((x) => valueName.get(x)).filter(Boolean).join(' · ') || p.name;
       await openDialog((panel, close) => {
         const dErr = h('div');
-        const skuIn = h('input', { value: v.sku || '', maxlength: 40, dir: 'ltr', 'aria-label': 'رمز الصنف SKU' });
+        const skuIn = h('input', { value: v.sku || '', maxlength: 40, dir: 'ltr', 'aria-label': 'رمز الصنف' });
         const priceIn = h('input', { value: v.price ?? '', inputmode: 'decimal', dir: 'ltr', 'aria-label': 'سعر المتغير' });
         const statusSel = h('select', { 'aria-label': 'حالة المتغير' },
           h('option', { value: 'active', selected: v.status === 'active' }, 'فعّال'),
           h('option', { value: 'inactive', selected: v.status !== 'active' }, 'موقوف'));
         mount(panel, [
           h('h2', {}, `تعديل المتغير: ${vLabel}`),
-          field('رمز الصنف (SKU)', skuIn),
+          field('رمز الصنف', skuIn),
           field('سعر البيع', priceIn),
           field('الحالة', statusSel),
           dErr,

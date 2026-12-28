@@ -407,7 +407,7 @@ registerPage('counts', (container) => {
     const scanInput = h('input.qd-cnt-scan-in', {
       type: 'search',
       dir: 'ltr',
-      placeholder: 'امسح الباركود أو اكتب SKU واضغط Enter...',
+      placeholder: 'امسح الباركود أو اكتب رمز الصنف واضغط Enter...',
       'aria-label': 'مسح الباركود للجرد الفوري',
       on: { keydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); handleScan(e.target.value, e.target); } } },
     });
@@ -479,7 +479,7 @@ registerPage('counts', (container) => {
             h('b.qd-neg', { dir: 'ltr' }, `${money(st.shortVal)} د.ل`),
             h('span.qd-muted.qd-inv-sub', {}, `${st.shortCount} صنف`)) : null,
           showExp ? h('div.qd-cnt-kpi', {},
-            h('span.qd-muted', {}, 'صافي الأثر المالي (IAS 2)'),
+            h('span.qd-muted', {}, 'صافي الأثر المالي للفروقات'),
             h(`b${st.netVal < 0 ? '.qd-neg' : (st.netVal > 0 ? '.qd-pos' : '')}`, { dir: 'ltr' }, `${st.netVal > 0 ? '+' : ''}${money(st.netVal)} د.ل`),
             h('span.qd-muted.qd-inv-sub', {}, st.recounts ? `${st.recounts} بانتظار إعادة العدّ` : `${POLICY[ses.policy] || ''} · ${SCOPE[ses.scope] || ''}`)) : null,
         ),
@@ -636,7 +636,7 @@ registerPage('counts', (container) => {
         h('div.qd-cnt-print-qr', {}, qrSvg(qrPayload, { className: 'qd-print-qr' }))),
       h('table.qd-table', {},
         h('thead', {}, h('tr', {}, ...[
-          'م', 'الصنف', 'الباركود / SKU', 'المعدود', 'السبب',
+          'م', 'الصنف', 'الباركود / رمز الصنف', 'المعدود', 'السبب',
           ...(showExp ? ['المتوقع', 'الفرق', 'الأثر (د.ل)'] : []),
         ].map((t) => h('th', {}, t)))),
         h('tbody', {}, ...ses.lines.map((l, i) => h('tr', {},
@@ -648,7 +648,7 @@ registerPage('counts', (container) => {
           showExp ? h('td', { dir: 'ltr' }, l.expected == null ? '—' : qty(l.expected)) : null,
           showExp ? h('td', { dir: 'ltr' }, l.delta == null ? '—' : qty(l.delta)) : null,
           showExp ? h('td', { dir: 'ltr' }, l.delta_value == null ? '—' : money(l.delta_value)) : null)))),
-      showExp ? h('p.qd-cnt-print-tot', {}, `ملخص الأثر المالي (IAS 2): الزيادة +${money(st.overVal)} د.ل · العجز ${money(st.shortVal)} د.ل · الصافي ${money(st.netVal)} د.ل`) : null,
+      showExp ? h('p.qd-cnt-print-tot', {}, `ملخص الأثر المالي للجرد: الزيادة +${money(st.overVal)} د.ل · العجز ${money(st.shortVal)} د.ل · الصافي ${money(st.netVal)} د.ل`) : null,
       h('div.qd-cnt-sigs', {},
         h('div.qd-cnt-sig', {}, h('b', {}, 'العادّ / لجنة الجرد'), h('span', {}, 'الاسم والتوقيع: __________________')),
         h('div.qd-cnt-sig', {}, h('b', {}, 'أمين المخزن'), h('span', {}, 'الاسم والتوقيع: __________________')),
@@ -665,7 +665,7 @@ registerPage('counts', (container) => {
 
   function exportCsv(showExp) {
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const headers = ['م', 'الصنف', 'الباركود', 'SKU', 'المعدود', 'سبب الفرق', 'إعادة عدّ', ...(showExp ? ['المتوقع', 'الفرق', 'تكلفة الوحدة', 'الأثر المالي'] : [])];
+    const headers = ['م', 'الصنف', 'الباركود', 'رمز الصنف', 'المعدود', 'سبب الفرق', 'إعادة عدّ', ...(showExp ? ['المتوقع', 'الفرق', 'تكلفة الوحدة', 'الأثر المالي'] : [])];
     const rows = ses.lines.map((l, i) => [
       i + 1,
       l.label ? `${l.name} — ${l.label}` : l.name,

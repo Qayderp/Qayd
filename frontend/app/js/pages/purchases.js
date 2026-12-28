@@ -838,7 +838,7 @@ registerPage('purchase-invoices', (container) => {
   function landedView() {
     const listLc = doc.links?.landed_cost_list || [];
     return h('div.qd-inv-je', {},
-      h('p', {}, 'التكاليف الإضافية (الشحن، الجمارك، التخليص، المناولة) تُرسمل على تكلفة المخزون وفق IAS 2 بخمس طرق توزيع: القيمة، الكمية، الوزن، الحجم، أو يدوياً.'),
+      h('p', {}, 'التكاليف الإضافية (الشحن، الجمارك، التخليص، المناولة) تُضاف على تكلفة المخزون بخمس طرق توزيع: القيمة، الكمية، الوزن، الحجم، أو يدوياً.'),
       doc.status === 'posted' && canLc ? h('p', {}, h('button.qd-btn-primary', { type: 'button', on: { click: () => { window.location.hash = `#/purchases/landed-costs?invoice=${doc.id}`; } } }, '+ سند تكاليف إضافية لهذه الفاتورة')) : null,
       listLc.length ? h('ul.qd-inv-log', {}, ...listLc.map((x) => h('li', {},
         h('span.qd-code', { dir: 'ltr' }, x.number || 'مسودة'), ` · ${dateOnly(x.date)} · ${money(x.total_base)} د.ل · `,

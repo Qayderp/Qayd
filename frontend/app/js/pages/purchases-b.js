@@ -536,7 +536,7 @@ registerPage('landed-costs', (container) => {
     const chips = h('div.qd-inv-filters', {}, ...[['', 'الكل'], ['draft', 'مسودات'], ['posted', 'مُرحَّلة'], ['reversed', 'معكوسة']].map(([k, l]) =>
       h(`button.qd-inv-fchip${filters.status === k ? '.qd-on' : ''}`, { type: 'button', on: { click: () => { filters.status = k; showList(); } } }, l)));
     mount(page, [
-      h('div.qd-inv-head', {}, h('h1', {}, 'التكاليف الإضافية (IAS 2)'),
+      h('div.qd-inv-head', {}, h('h1', {}, 'التكاليف الإضافية للمشتريات'),
         h('div.qd-inv-wbtools', {}, canEdit ? h('button.qd-btn-primary.qd-pi-headadd', { type: 'button', on: { click: () => openDoc(null) } }, '+ سند تكاليف إضافية') : null)),
       chips,
       searchBar(filters, () => showList(), 'بحث برقم السند أو الملاحظة'),
