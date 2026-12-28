@@ -13,6 +13,7 @@ test('I1 صنف جديد بكرتونة: رقم وباركود داخلي يبد
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('اسم الصنف *').fill(name);
   await dialog.getByLabel('سعر البيع').fill('5');
+  await dialog.getByRole('tab', { name: 'الوحدات والتتبع' }).click();
   await dialog.getByRole('button', { name: /وحدة أكبر/ }).click();
   await dialog.getByLabel('اسم الوحدة').fill('كرتونة');
   await dialog.getByLabel('فيها من الوحدة الأساسية').fill('12');
@@ -76,7 +77,8 @@ test('I3 فاتورة أول المدة: مسودة بلا رقم، ثم ترح�
 
 test('I4 الأرصدة والحركات قسمان مستقلان في الشريط', async ({ page }) => {
   await open(page, '#/inventory/products');
-  await expect(page.getByRole('link', { name: 'الأرصدة' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'حركة الأصناف' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'بضاعة أول المدة' })).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'الأقسام' });
+  await expect(nav.getByRole('link', { name: 'الأرصدة' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'حركة الأصناف' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'بضاعة أول المدة' })).toBeVisible();
 });

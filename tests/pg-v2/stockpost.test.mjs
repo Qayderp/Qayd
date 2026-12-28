@@ -247,12 +247,14 @@ test('P4–P5 ثابت DEC-09 بعد 10,000 حركة عشوائية على 4 م�
   DECLARE
     vs uuid[] := ARRAY[${vs.map((v) => `'${v}'`).join(',')}]::uuid[];
     ws uuid[] := ARRAY['${W1}', '${W3}', '${W4}', '${TR1}']::uuid[];
-    w uuid; v uuid; h numeric; q numeric; ls jsonb; res jsonb; n integer := 0; docs uuid[] := '{}'; pick uuid;
+    w uuid; v uuid; h numeric; q numeric; ls jsonb; res jsonb; n integer := 0; mcnt integer := 0; docs uuid[] := '{}'; pick uuid;
   BEGIN
     PERFORM setseed(0.31);
     PERFORM set_config('app.op_reason', 'حركة عشوائية', true); -- السبب يمرره run_command للأوامر التي تطلبه
-    WHILE (SELECT count(*) FROM app.stock_movements m WHERE m.company_id = app.company_id()) < 10000 LOOP
+    SELECT count(*)::int INTO mcnt FROM app.stock_movements m WHERE m.company_id = app.company_id();
+    WHILE mcnt < 10000 LOOP
       n := n + 1;
+      IF n % 25 = 0 THEN SELECT count(*)::int INTO mcnt FROM app.stock_movements m WHERE m.company_id = app.company_id(); END IF;
       w := ws[1 + floor(random() * 4)::int];
       ls := '[]';
       FOR j IN 1 .. 1 + floor(random() * 6)::int LOOP

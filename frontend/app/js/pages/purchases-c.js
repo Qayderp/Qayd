@@ -226,7 +226,7 @@ registerPage('invoice-settings', (container) => {
 
 // ——— الإدارة ← الصلاحيات (مصفوفة المشتريات للأدوار الجاهزة) ———
 registerPage('permissions', (container) => {
-  const { table, fill } = stackTable([['الصلاحية', (r) => h('span', {}, h('b', {}, r[1]), h('div.qd-muted.qd-inv-sub', { dir: 'ltr' }, r[0]))],
+  const { table, fill } = stackTable([['الصلاحية', (r) => h('span', { title: r[0], 'data-perm-key': r[0] }, h('b', {}, r[1]))],
     ...ROLES.map(([role, label]) => [label, (r) => (MATRIX[role].includes(r[0]) ? h('span.qd-perm-yes', { 'aria-label': 'نعم' }, '✓') : h('span.qd-muted', { 'aria-label': 'لا' }, '—'))])], '.qd-perm-table');
   fill(PROCUREMENT_KEYS);
   mount(container, h('div.qd-page.qd-perms', {}, h('div.qd-inv-head', {}, h('h1', {}, 'الصلاحيات')),

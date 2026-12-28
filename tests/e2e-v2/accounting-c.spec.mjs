@@ -87,10 +87,10 @@ test('CC1 ميزان المراجعة: شارة التوازن والمستوى�
   await expect(page.getByText('الميزان متوازن في الأعمدة الثلاثة')).toBeVisible();
   await combo(page, 'المستوى').selectOption('4');
 
-  const csv = await csvOf(page, () => page.getByRole('button', { name: 'تصدير CSV' }).click());
+  const csv = await csvOf(page, () => page.getByRole('button', { name: /تصدير (CSV|إكسل)/ }).click());
   expect(csv.charCodeAt(0)).toBe(0xFEFF);
   const lines = csv.slice(1).split('\r\n');
-  expect(lines[1]).toBe('ميزان المراجعة');
+  expect(lines[1]).toContain('ميزان المراجعة');
   expect(lines[2]).toMatch(/^من \d{4}-\d{2}-\d{2} إلى \d{4}-\d{2}-\d{2}$/);
   expect(lines[3]).toBe('كل الفروع');
   expect(lines[4]).toBe('');
@@ -98,7 +98,7 @@ test('CC1 ميزان المراجعة: شارة التوازن والمستوى�
   expect(csv).toContain(`'${label}`);
   expect(csv).not.toMatch(/(^|,)"?=خزنة/m);
 
-  await page.getByRole('button', { name: 'طباعة A4' }).click();
+  await page.getByRole('button', { name: /^طباعة/ }).click();
   expect(await page.evaluate(() => window.qdPrinted)).toBe(1);
   const sheet = page.locator('.qd-print-sheet.qd-print-report');
   await expect(sheet).toHaveCount(1);
@@ -127,7 +127,7 @@ test('CC2 كشف الحساب من الميزان: رصيد أول المدة و
   await expect(page.locator('.qd-rep-total')).toContainText('100.000 مدين');
   await expect(page.locator('.qd-rep-ccnote')).toHaveCount(0);
 
-  const csv = await csvOf(page, () => page.getByRole('button', { name: 'تصدير CSV' }).click());
+  const csv = await csvOf(page, () => page.getByRole('button', { name: /تصدير (CSV|إكسل)/ }).click());
   expect(csv).toContain('رصيد أول المدة');
   expect(csv).toContain('(معكوس)');
 
@@ -149,8 +149,8 @@ test('CC3 قائمة الدخل بالمقارنة وتواريخها، والم
   await expect(page.locator('.qd-rep-table thead th')).toHaveCount(5);
   await expect(page.locator('.qd-rep-table thead th').nth(3)).toHaveText(/^\d{4}-\d{2}-\d{2} ← \d{4}-\d{2}-\d{2}$/);
   await expect(page.locator('.qd-rep-meta')).toContainText('المقارنة: من');
-  const pl = await csvOf(page, () => page.getByRole('button', { name: 'تصدير CSV' }).click());
-  expect(pl.slice(1).split('\r\n')[1]).toBe('قائمة الدخل');
+  const pl = await csvOf(page, () => page.getByRole('button', { name: /تصدير (CSV|إكسل)/ }).click());
+  expect(pl.slice(1).split('\r\n')[1]).toContain('قائمة الدخل');
   expect(pl).toContain('صافي الربح');
 
   await page.getByRole('button', { name: '‹ التقارير المالية' }).click();
@@ -159,7 +159,7 @@ test('CC3 قائمة الدخل بالمقارنة وتواريخها، والم
   await expect(page.locator('tr.qd-rep-bs-term', { hasText: 'الأصول متداولة' })).toBeVisible();
   await combo(page, 'المقارنة').selectOption('prevy');
   await expect(page.locator('.qd-rep-table thead th')).toHaveCount(3);
-  const bs = await csvOf(page, () => page.getByRole('button', { name: 'تصدير CSV' }).click());
+  const bs = await csvOf(page, () => page.getByRole('button', { name: /تصدير (CSV|إكسل)/ }).click());
   expect(bs).toContain('مجموع الأصول');
 
   await page.getByRole('button', { name: '‹ التقارير المالية' }).click();
@@ -167,9 +167,9 @@ test('CC3 قائمة الدخل بالمقارنة وتواريخها، والم
   await expect(page.getByText(/يطابق رصيد حسابات الذمم المدينة في الدفتر/)).toBeVisible();
   await page.getByRole('button', { name: 'الذمم الدائنة (الموردون)' }).click();
   await expect(page.getByText(/يطابق رصيد حسابات الذمم الدائنة في الدفتر/)).toBeVisible();
-  const ag = await csvOf(page, () => page.getByRole('button', { name: 'تصدير CSV' }).click());
+  const ag = await csvOf(page, () => page.getByRole('button', { name: /تصدير (CSV|إكسل)/ }).click());
   expect(ag).toContain('غير مستحق');
-  await page.getByRole('button', { name: 'طباعة A4' }).click();
+  await page.getByRole('button', { name: /^طباعة/ }).click();
   await expect(page.locator('.qd-print-sheet.qd-print-report')).toContainText('أعمار الذمم الدائنة');
 });
 

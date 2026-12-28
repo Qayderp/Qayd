@@ -718,8 +718,9 @@ export async function confirmDraftProposal({ pool, log = () => {}, token, compan
     return { status: 403, body: { ok: false, error: 'COMMAND_NOT_ALLOWED', message: 'هذا الأمر غير مسموح بتنفيذه عبر المساعد.' } };
   }
 
-  // 3) تنفيذ الأمر عبر app.run_command بجلسة وصلاحيات المستخدم نفسه
+  // 3) التحقق من حمولة المسودة مقابل عقد الأمر قبل التنفيذ، ثم التنفيذ عبر app.run_command بجلسة المستخدم
   try {
+    const validatedPayload = COMMANDS[commandType].payload(claimed.payload, 'payload');
     const cmdRes = await runCommand(
       { pool, log },
       {
@@ -727,7 +728,7 @@ export async function confirmDraftProposal({ pool, log = () => {}, token, compan
         command: COMMANDS[commandType],
         token,
         companyId,
-        body: { operationId: opId, version: 1, payload: claimed.payload },
+        body: { operationId: opId, version: 1, payload: validatedPayload },
         requestId,
       },
     );
@@ -775,8 +776,9 @@ export async function confirmDraftProposal({ pool, log = () => {}, token, compan
     };
   } catch (e) {
     const info = classify(e, { command: true });
-    const errCode = info.code || 'DRAFT_SAVE_FAILED';
-    const httpStatus = (errCode === 'FORBIDDEN' || e?.code === '42501') ? 403 : (ERRORS[errCode]?.status || 422);
+    const isPgValidation = e?.code === '23502' || e?.code === '23514' || e?.code === '22P02';
+    const errCode = isPgValidation ? 'VALIDATION' : (info.code || 'DRAFT_SAVE_FAILED');
+    const httpStatus = (errCode === 'FORBIDDEN' || e?.code === '42501') ? 403 : (isPgValidation ? 422 : (ERRORS[errCode]?.status || 422));
     await runCommand(
       { pool, log },
       {
