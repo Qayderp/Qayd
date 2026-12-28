@@ -409,7 +409,7 @@ export const COMMANDS = {
   'cheques.action': company({ cheque: uuid, action: oneOf('deposit', 'collect', 'return', 'endorse', 'unendorse', 'cancel'),
     date: optional(dateText), treasury: optional(uuid), endorsed_account: optional(uuid), reason: optional(text(1, 300)) }),
   'accounting.mark_reviewed': company({ entry: uuid, reviewed: optional(flag), note: optional(text(1, 300)) }),
-  'accounting.record_cancellation': company({ entity_type: text(2, 40), entity_id: optional(uuid), reference_no: optional(text(1, 80)),
+  'accounting.record_cancellation': company({ entity_type: oneOf('operation', 'journal_entry', 'voucher', 'cheque', 'sales_invoice', 'purchase_invoice', 'payment', 'expense', 'payroll_run', 'stock_document', 'commercial_doc', 'bom_order'), entity_id: optional(uuid), reference_no: optional(text(1, 80)),
     description: text(1, 300), amount: optional(money), snapshot: optional((v, f) => (v && typeof v === 'object' ? v : bad(f))) }),
   'accounting.restore_cancelled': company({ cancellation: uuid, reason: required }),
   // المرحلة 4: المخزون والمبيعات والمشتريات الاحترافية (حدود الطلب، عمولات المناديب، التجميع والتفكيك، المستندات التجارية، ضوابط الفواتير)

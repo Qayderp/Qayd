@@ -102,6 +102,8 @@ for (const t of ['courier_events', 'remittance_lines']) LEDGER[t] = ['tenant'];
 for (const t of ['courier_remittances', 'remittance_exceptions']) LEDGER[t] = ['ops_read', 'tenant'];
 // AI-1 + AI-2: جداول المساعد الذكي معزولة بالشركة
 for (const t of ['ai_settings', 'ai_audit_log', 'ai_draft_proposals']) LEDGER[t] = ['tenant'];
+// 0135 + 0136: جداول المحاسبة الاحترافية والمخزون والمبيعات الاحترافية معزولة بالشركة
+for (const t of ['account_budgets', 'bom_components', 'bom_orders', 'bom_recipes', 'cancelled_operations', 'cheques', 'commercial_docs', 'invoice_control_policies', 'journal_reviews', 'rep_targets']) LEDGER[t] = ['tenant'];
 CATALOG.template_rule_lines = ['catalog_read', 'ops_read'];
 CATALOG.cities = ['catalog_read'];
 const EXPECTED = {

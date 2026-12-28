@@ -50,6 +50,17 @@ export function clearEtagCache() {
   etagCache.clear();
 }
 
+let routeController = new AbortController();
+/** يلغي طلبات القراءة العالقة للصفحة السابقة عند التنقل إلى مسار جديد (Speed-Engineer AbortController). */
+export function resetRouteSignal() {
+  try { routeController.abort(); } catch {}
+  routeController = new AbortController();
+  return routeController.signal;
+}
+export function routeSignal() {
+  return routeController.signal;
+}
+
 function setEtagEntry(url, entry) {
   if (etagCache.has(url)) etagCache.delete(url);
   else if (etagCache.size >= MAX_ETAG_CACHE) {
@@ -102,7 +113,7 @@ function throwOnError(res, parsed, path) {
 
 /** GET بسيط، بلا كاش ETag (استعمل list للقراءات المرقّمة أو المفردة ذات ETag). signal اختياري للإلغاء (بحث مؤجَّل). */
 export async function get(path, { signal } = {}) {
-  const res = await rawRequest('GET', path, undefined, signal);
+  const res = await rawRequest('GET', path, undefined, signal || routeController.signal);
   const body = await parseBody(res);
   throwOnError(res, body, path);
   return { status: res.status, body };
@@ -126,7 +137,7 @@ export async function list(path, { after, signal } = {}) {
   const headers = cached ? { 'if-none-match': cached.etag } : {};
   let res;
   try {
-    res = await fetch(url, { method: 'GET', credentials: 'same-origin', headers, signal });
+    res = await fetch(url, { method: 'GET', credentials: 'same-origin', headers, signal: signal || routeController.signal });
   } catch (err) {
     if (err.name === 'AbortError') throw err;
     throw Object.assign(new Error('تعذّر الاتصال بالخادم. تحقق من الشبكة.'), { code: 'NETWORK', cause: err });

@@ -2,7 +2,7 @@
 // وأرصدتهم مع سطر «المجموع = حساب العهدة ✓»، والبضاعة مع كل مندوب (مخزنه «في الطريق» ومخزنا 3PL للتخزين والفحص)،
 // والمطالبات عليه، والعربون المفتوح على الطلبات ومطابقته بحسابه.
 // على الجوال: بطاقة لكل مندوب فيها «بضاعة معه» و«مخزون لديه» و«المطالبات» أيضاً، لا الجدول.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton} from '../dom.js';
 import { list } from '../api.js';
 import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
@@ -30,7 +30,7 @@ registerPage('couriers', (container) => {
   mount(container, page);
 
   async function load() {
-    mount(page, [h('h1', {}, 'المناديب والعربون'), h('p.qd-muted', {}, 'جارٍ التحميل…')]);
+    mount(page, [h('h1', {}, 'المناديب والعربون'), skeleton(5)]);
     let rows = [];
     let tot = null;
     let dt = null;

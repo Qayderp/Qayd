@@ -882,7 +882,7 @@ registerPage('orders', (container) => {
       const total = () => r3((st.rows || []).filter((x) => st.pick.has(x.s.id)).reduce((a, x) => a + Number(x.s.cod), 0));
       const paint = () => mount(panel, [h('h2', {}, 'كشف تسليم للمندوب'), msg,
         field('المندوب أو شركة التوصيل', sel(selfCouriers.map((c) => opt(c.id, c.name, st.courier)), (v) => { st.courier = v; load(); }, 'المندوب')),
-        st.rows === null ? h('p.qd-muted', {}, 'جارٍ التحميل…') : st.rows.length ? h('div.qd-table-wrap', {}, h('table.qd-table', {},
+        st.rows === null ? skeleton(5) : st.rows.length ? h('div.qd-table-wrap', {}, h('table.qd-table', {},
           h('thead', {}, h('tr', {}, ...['', 'الطلب', 'الزبون', 'المدينة', 'التحصيل'].map((x) => h('th', {}, x)))),
           h('tbody', {}, ...st.rows.map(({ o, s }) => h('tr', {}, h('td', {}, h('input', { type: 'checkbox', checked: st.pick.has(s.id), 'aria-label': `ضمّ ${o.number}`,
             on: { change: (e) => { if (e.target.checked) st.pick.add(s.id); else st.pick.delete(s.id); paint(); } } })),

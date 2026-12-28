@@ -2,7 +2,7 @@
 // آخر جلب يومي من الخادم بحالته، وأسعار آخر لقطة ناجحة (العملات النقدية، والمعادن للعرض فقط)، والمقترح المعلّق لكل عملة
 // يُعتمد أو يُرفض بالأمر الموجود fx.approve برمز التحقق. لا اعتماد تلقائي ولا قيد. الإعداد (تفعيل/عملات) لمن يملك fx.feed_settings.
 // المفتاح DINARIX_API_KEY في بيئة الخادم وحدها: لا يظهر هنا ولا يُرسل من المتصفح.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton} from '../dom.js';
 import { list } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -26,7 +26,7 @@ registerPage('fx-feed', (container) => {
   let busy = false;
 
   async function load() {
-    mount(page, [h('h1', {}, 'سعر الموازي (Dinarix)'), h('p.qd-muted', {}, 'جارٍ التحميل…')]);
+    mount(page, [h('h1', {}, 'سعر الموازي (Dinarix)'), skeleton(5)]);
     try {
       const r = await list(`${base()}/fx-feed`);
       data = r && r.settings ? r : { settings: { enabled: true }, quotes: [] };

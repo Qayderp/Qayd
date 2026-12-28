@@ -1,5 +1,5 @@
 // المبيعات ← التوريد والتسوية: كشوف التوريد، الاستثناءات، كشف الحساب الكامل، وسجل أحداث التوصيل.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton} from '../dom.js';
 import { list } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -154,7 +154,7 @@ registerPage('remittances', (container) => {
   }
 
   async function load() {
-    mount(page, [...headerAndTabs(), h('p.qd-muted', {}, 'جارٍ التحميل…')]);
+    mount(page, [...headerAndTabs(), skeleton(5)]);
     if (!couriers.length) await ensureLookups();
     if (activeTab === 'remittances') await renderRemittances();
     else if (activeTab === 'exceptions') await renderExceptions();

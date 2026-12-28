@@ -5,7 +5,7 @@
 // يلزمها سبب مكتوب عند الترحيل (صلاحية sales.return عالية الخطورة بدل موافقة الكاشير).
 // «سياسة المرتجع»: المهلتان، وقابلية الإرجاع لكل فئة (تسري على فروعها) ولكل صنف يستثنى منها (ضابط المالك 3).
 // المخزون ← فحص المرتجعات (R20–R21، R27): ما ينتظر في مخزن الفحص، بقرار سليم أو مخفَّض أو تالف.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton} from '../dom.js';
 import { list, command, post } from '../api.js';
 import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
@@ -392,7 +392,7 @@ registerPage('returns-inspection', (container) => {
   let warehouses = [];
 
   async function load() {
-    mount(page, [h('h1', {}, 'فحص المرتجعات'), h('p.qd-muted', {}, 'جارٍ التحميل…')]);
+    mount(page, [h('h1', {}, 'فحص المرتجعات'), skeleton(5)]);
     let rows = [];
     try {
       [rows, warehouses] = await Promise.all([list(`${base()}/quarantine`).then((b) => b.items || []), warehouses.length ? warehouses : loadWarehouses().catch(() => [])]);

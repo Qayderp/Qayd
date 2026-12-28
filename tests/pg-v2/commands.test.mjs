@@ -577,6 +577,23 @@ test('C1 كل أمر معلن (22 + 7 للأجهزة وPIN + 13 للكتالوج
   // R6-3: إلغاء البُعد الإلزامي بسبب (ثم يُعاد ليبقى ما بعده كما كان)
   await run(boss, 'accounts.release_dimension', { account: a5130, dimension: 'truck', reason: 'أُضيف بالخطأ' }, { action: 'account_dimension_released', entity: 'account' });
   await run(boss, 'accounts.require_dimension', { account: a5130, dimension: 'truck' }, { action: 'account_dimension_required', entity: 'account' });
+  // 0135 + 0136: المحاسبة الاحترافية والمخزون والمبيعات الاحترافية (14 أمراً)
+  await run(boss, 'accounts.update_settings', { account: a5130, closing_statement: 'pl', require_cost_center: false }, { action: 'account_settings_updated', entity: 'account' });
+  await run(boss, 'accounting.set_budget', { account: a5130, fiscal_year: 2026, amount: 5000, notes: 'موازنة C1' }, { action: 'account_budget_set', entity: 'account' });
+  const chX = await run(boss, 'cheques.create', { branch: ID.branch(1), kind: 'receivable', cheque_no: 'CHK-C1-001', description: 'شيك C1', counter_account: a3101, treasury: tX.id, issue_date: dayX, due_date: dayX, amount: 25 }, { action: 'cheque_created', entity: 'membership', replayable: false });
+  await run(boss, 'cheques.action', { cheque: chX.id, action: 'deposit', date: dayX, treasury: tX.id }, { action: 'cheque_deposit', entity: 'membership', replayable: false });
+  await run(boss, 'accounting.mark_reviewed', { entry: jeX.id, reviewed: true, note: 'مراجع C1' }, { action: 'journal_reviewed', entity: 'journal_entry' });
+  const cancX = await run(boss, 'accounting.record_cancellation', { entity_type: 'journal_entry', entity_id: jeX.id, reference_no: 'C1-REF', description: 'إلغاء C1', amount: 10, snapshot: { src: 'c1' } }, { action: 'operation_cancelled', entity: 'membership' });
+  await run(boss, 'accounting.restore_cancelled', { cancellation: cancX.id, reason: 'استعادة اختبار C1' }, { action: 'operation_restored', entity: 'membership' });
+  await run(boss, 'catalog.set_stock_limits', { variant: vS, min_stock: 2, max_stock: 100 }, { action: 'variant_limits_set', entity: 'membership' });
+  await run(boss, 'sales.set_rep_target', { user_id: boss.id, fiscal_year: 2026, month: 1, target_amount: 10000, commission_pct: 2.5, notes: 'هدف C1' }, { action: 'rep_target_set', entity: 'membership' });
+  const pBomF = await run(boss, 'catalog.create_product', { kind: 'goods', name: 'منتج مجمّع C1', unit: 'قطعة', price: 30, options: [], variants: [{ values: [] }] }, { action: 'product_created', entity: 'product' });
+  const vBomF = (await app.su.query('SELECT id FROM app.product_variants WHERE product_id = $1', [pBomF.id])).rows[0].id;
+  const bomR = await run(boss, 'bom.save_recipe', { finished_variant: vBomF, name: 'وصفة C1', output_qty: 1, components: [{ variant: vS, qty: 1 }] }, { action: 'bom_recipe_saved', entity: 'membership' });
+  await run(boss, 'bom.execute', { branch: ID.branch(1), warehouse: W, recipe: bomR.id, mode: 'assemble', qty: 1, date: dayX }, { action: 'bom_executed', entity: 'membership', replayable: false });
+  const cdocX = await run(boss, 'docs.save_commercial', { doc_type: 'quotation', branch: ID.branch(1), warehouse: W, doc_date: dayX, lines: [{ variant: vS, description: 'عرض سعر C1', qty: 2, price: 15 }] }, { action: 'commercial_doc_saved', entity: 'membership', replayable: false });
+  await run(boss, 'docs.set_status', { doc: cdocX.id, status: 'approved', notes: 'اعتماد C1' }, { action: 'commercial_doc_status', entity: 'membership' });
+  await run(boss, 'settings.set_invoice_controls', { prevent_below_cost: true, allow_negative_stock: false, allow_line_warehouse: true, require_payment_on_cash: true }, { action: 'invoice_controls_updated', entity: 'membership' });
   // R5-7: الفحص والإقفال الناعم والإقفال وإعادة الفتح على الفترة 1 من السنة الجارية، وإقفال السنة التالية الفارغة
   const perX = (await app.su.query(`SELECT p.id FROM app.periods p JOIN app.fiscal_years y ON y.company_id = p.company_id AND y.id = p.fiscal_year_id
     WHERE p.company_id = $1 AND p.no = 1 AND y.start_date <= (now() AT TIME ZONE 'Africa/Tripoli')::date AND y.end_date >= (now() AT TIME ZONE 'Africa/Tripoli')::date`, [ID.company(1)])).rows[0].id;

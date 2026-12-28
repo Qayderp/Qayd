@@ -15,7 +15,7 @@ await su.query(`SET ROLE qayd_owner;
 await su.query('SET session_replication_role = replica'); // بذور قياس فقط
 await su.query(`
   INSERT INTO app.companies (id, group_id, name, base_currency, timezone) SELECT md5('c' || i)::uuid, '${uid(1)}', 'c' || i, 'LYD', 'Africa/Tripoli' FROM generate_series(1, 10000) i;
-  INSERT INTO app.branches (id, company_id, code, name) SELECT md5('b' || i || '-' || j)::uuid, md5('c' || i)::uuid, 'B' || j, 'x' FROM generate_series(1, 10000) i, generate_series(1, 3) j;
+  INSERT INTO app.branches (id, company_id, code, doc_prefix, name) SELECT md5('b' || i || '-' || j)::uuid, md5('c' || i)::uuid, 'B' || j, 'B' || j, 'x' FROM generate_series(1, 10000) i, generate_series(1, 3) j;
   INSERT INTO app.warehouses (id, company_id, home_branch_id, code, name, kind) SELECT md5('w' || i || '-' || j)::uuid, md5('c' || i)::uuid, md5('b' || i || '-' || j)::uuid, 'W' || j, 'x', 'sales' FROM generate_series(1, 10000) i, generate_series(1, 3) j;
   INSERT INTO app.branch_warehouses (company_id, branch_id, warehouse_id) SELECT company_id, home_branch_id, id FROM app.warehouses WHERE code LIKE 'W_' AND company_id NOT IN (SELECT company_id FROM app.branch_warehouses);
   INSERT INTO app.users (id, display_name) SELECT md5('u' || i)::uuid, 'u' FROM generate_series(1, 25000) i;
@@ -24,7 +24,7 @@ await su.query(`
   INSERT INTO app.role_grants (id, company_id, membership_id, role_id, branch_id, granted_by)
     SELECT md5('g' || i || '-' || j)::uuid, md5('c' || (i % 10000 + 1))::uuid, md5('m' || i)::uuid, ('00000000-0000-7000-9000-00000000000' || (j + 2))::uuid, md5('b' || (i % 10000 + 1) || '-' || j)::uuid, md5('u1')::uuid
     FROM generate_series(1, 25000) i, generate_series(1, 3) j;
-  INSERT INTO app.branches (id, company_id, code, name) SELECT md5('x' || i)::uuid, '${ID.company(1)}', 'X' || i, 'x' FROM generate_series(1, 60) i;`);
+  INSERT INTO app.branches (id, company_id, code, doc_prefix, name) SELECT md5('x' || i)::uuid, '${ID.company(1)}', 'X' || i, 'X' || i, 'x' FROM generate_series(1, 60) i;`);
 await su.query('RESET session_replication_role');
 const w = await attach({ name, su });
 const heavy = await w.user();

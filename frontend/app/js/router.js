@@ -3,6 +3,7 @@ import { hasAny } from './state.js';
 import { sectionForPath } from './nav.js';
 import { renderForbidden } from './pages/forbidden.js';
 import { pageEnter } from './motion.js';
+import { resetRouteSignal } from './api.js';
 
 const registry = new Map();
 // مسارات مستقلة عن تبويبات nav.js (تُفتح من قائمة المستخدم لا من الشريط الجانبي). عضوية فقط، بلا صلاحية خاصة.
@@ -36,6 +37,7 @@ export function mountRouter(el, { onRouteChange } = {}) {
 
 export function render() {
   if (!container) return;
+  resetRouteSignal();
   const path = currentPath();
   if (STANDALONE[path]) {
     const renderPage = registry.get(STANDALONE[path]);
