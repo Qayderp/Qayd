@@ -13,6 +13,34 @@ import { money } from '../format.js';
 import { base, day, today, loadAll, filterChips } from './accounting-common.js';
 import { companyName, downloadCsv, num, printReport, amt } from './report-common.js';
 
+const SOURCE_TYPE_AR = {
+  manual: 'قيد يدوي',
+  sales_invoice: 'فاتورة مبيعات',
+  sale: 'فاتورة مبيعات',
+  pos_sale: 'مبيعات نقطة بيع',
+  sales_return: 'مرتجع مبيعات',
+  purchase_invoice: 'فاتورة مشتريات',
+  purchase: 'فاتورة مشتريات',
+  purchase_return: 'مرتجع مشتريات',
+  payment: 'سند مالي',
+  receipt: 'سند قبض',
+  disbursement: 'سند صرف',
+  cheque: 'ورقة مالية',
+  cheque_action: 'حركة شيك',
+  reversal: 'قيد عكسي',
+  opening: 'رصيد افتتاحي',
+  closing: 'قيد إقفال',
+  stock_adjustment: 'تسوية مخزون',
+  inventory_count: 'جرد مخزني',
+  stock_transfer: 'مناقلة مخزنية',
+  production: 'تصنيع وتجميع',
+  bom: 'تصنيع وتجميع',
+  treasury_transfer: 'تحويل خزينة',
+  expense: 'مصروف',
+  payroll: 'رواتب',
+};
+const srcAr = (k) => SOURCE_TYPE_AR[k] || k || 'قيد يدوي';
+
 /** فتح أصل القيد المحاسبي في نافذة منبثقة عند النقر المزدوج (Drill-Down) */
 export async function openJournalDrillDown(entryId) {
   if (!entryId) return;
@@ -22,7 +50,7 @@ export async function openJournalDrillDown(entryId) {
       const lines = entry.lines || [];
       mount(panel, [
         h('h2', {}, `أصل القيد المحاسبي #${entry.no || ''}`),
-        h('p.qd-muted', {}, `التاريخ: ${day(entry.entry_date)} · النوع: ${entry.kind || ''}${entry.description ? ` · ${entry.description}` : ''}`),
+        h('p.qd-muted', {}, `التاريخ: ${day(entry.entry_date)} · النوع: ${srcAr(entry.kind)}${entry.description ? ` · ${entry.description}` : ''}`),
         h('div.qd-table-wrap', {},
           h('table.qd-table', {},
             h('thead', {}, h('tr', {}, h('th', {}, 'الحساب'), h('th.qd-num', {}, 'مدين'), h('th.qd-num', {}, 'دائن'), h('th', {}, 'البيان'))),
@@ -180,7 +208,7 @@ export async function renderDailyTreasury(ctx) {
         rows.map((r) => [day(r.entry_date), `#${r.entry_no}`, r.counter_name || '', r.description || '', num(r.debit), num(r.credit)])),
       onPrint: () => printReport({ title, period: `من ${st.f.from} إلى ${st.f.to}`, scope: 'الشركة', table: bodyEl.cloneNode(true), wide: true }),
     }),
-    h('p.qd-muted.qd-inv-note', {}, 'تلميح: انقر مرتين (Double-Click) على أي حركة لفتح أصل القيد المحاسبي.'),
+    h('p.qd-muted.qd-inv-note', {}, 'تلميح: انقر مرتين على أي حركة لفتح أصل القيد المحاسبي.'),
   ]);
 }
 
@@ -376,7 +404,7 @@ export async function renderMonthlyTrialBalance(ctx) {
 /** 5) كشف حساب عميل / مورد (D-04 — /parties/{party}/statement) */
 export async function renderPartyStatement(ctx) {
   const { page, back, head, select, dateInput, sheet, failed, st, my, getSeq, render } = ctx;
-  const title = 'كشف حساب عميل / مورد';
+  const title = 'كشف حساب زبون / مورّد';
   mount(page, [back(), head(title), skeleton(4)]);
   let parties = [];
   try {
@@ -386,11 +414,11 @@ export async function renderPartyStatement(ctx) {
 
   if (!st.party.id && parties.length) st.party.id = parties[0].id;
   const bar = h('div.qd-card.qd-rep-bar', {},
-    select('العميل / المورد', parties.map((p) => [p.id, `${p.name} (${p.kind === 'supplier' ? 'مورد' : p.kind === 'both' ? 'عميل ومورد' : 'عميل'})`]), st.party.id, (v) => { st.party.id = v; render(); }),
+    select('الزبون / المورّد', parties.map((p) => [p.id, `${p.name} (${p.kind === 'supplier' ? 'مورّد' : p.kind === 'both' ? 'زبون ومورّد' : 'زبون'})`]), st.party.id, (v) => { st.party.id = v; render(); }),
     dateInput('من', st.f.from, (v) => { st.f.from = v; render(); }),
     dateInput('إلى', st.f.to, (v) => { st.f.to = v; render(); }),
   );
-  if (!st.party.id) { mount(page, [back(), head(title), bar, h('p.qd-muted', {}, 'لا يوجد عملاء أو موردون مسجلون بعد.')]); return; }
+  if (!st.party.id) { mount(page, [back(), head(title), bar, h('p.qd-muted', {}, 'لا يوجد زبائن أو مورّدون مسجّلون بعد.')]); return; }
 
   let rows = [];
   try {
@@ -409,7 +437,7 @@ export async function renderPartyStatement(ctx) {
       run += dr - cr;
       return h('tr.qd-drill-row', { on: { dblclick: () => { if (r.entry_id) openJournalDrillDown(r.entry_id); } } },
         h('td', { dir: 'ltr' }, day(r.entry_date || r.doc_date)),
-        h('td', {}, r.description || r.kind || r.source_type || 'حركة'),
+        h('td', {}, r.description || srcAr(r.kind || r.source_type)),
         h('td.qd-num', {}, amt(dr, { blankZero: true })),
         h('td.qd-num', {}, amt(cr, { blankZero: true })),
         h('td.qd-num', {}, money(run)),
@@ -426,9 +454,9 @@ export async function renderPartyStatement(ctx) {
 /** 6) القوائم المالية الكلاسيكية (حساب المتاجرة، الأرباح والخسائر، والميزانية العمومية T-Form + إيضاحات تلقائية) */
 export async function renderClassicStatements(ctx) {
   const { page, back, head, dateInput, sheet, failed, st, my, getSeq, render } = ctx;
-  const title = 'القوائم المالية الكلاسيكية (حرف T + الإيضاحات)';
+  const title = 'القوائم المالية الختامية (نموذج حرف T)';
   const bar = h('div.qd-card.qd-rep-bar', {},
-    filterChips([['trading', 'حساب المتاجرة (T)'], ['pl_t', 'الأرباح والخسائر (T)'], ['bs_t', 'الميزانية العمومية (T) + إيضاحات']], st.classic.sub, (k) => { st.classic.sub = k; render(); }),
+    filterChips([['trading', 'حساب المتاجرة'], ['pl_t', 'الأرباح والخسائر'], ['bs_t', 'الميزانية العمومية + إيضاحات']], st.classic.sub, (k) => { st.classic.sub = k; render(); }),
     dateInput('من', st.f.from, (v) => { st.f.from = v; render(); }),
     dateInput('إلى / كما في', st.f.to, (v) => { st.f.to = v; render(); }),
   );
@@ -684,7 +712,7 @@ export async function renderJournalBook(ctx) {
         const vals = {
           doc_date: day(r.doc_date),
           entry_no: r.entry_no,
-          source_type: r.source_type || 'manual',
+          source_type: srcAr(r.source_type || 'manual'),
           account: `${r.account_code} ${r.account_name}`,
           description: r.description || '',
           cc: r.cost_center_name || '—',
@@ -710,7 +738,7 @@ export async function renderJournalBook(ctx) {
     sheet(title, `من ${st.f.from} إلى ${st.f.to}`, buildTable(), {
       onCsv: () => downloadCsv(`دفتر-اليومية_${st.f.from}.csv`, [companyName(), title, `من ${st.f.from} إلى ${st.f.to}`, ''],
         visible.map((c) => c.label),
-        rows.map((r) => visible.map((c) => ({ doc_date: day(r.doc_date), entry_no: r.entry_no, source_type: r.source_type, account: `${r.account_code} ${r.account_name}`, description: r.description || '', cc: r.cost_center_name || '', debit: num(r.debit), credit: num(r.credit) }[c.key])))),
+        rows.map((r) => visible.map((c) => ({ doc_date: day(r.doc_date), entry_no: r.entry_no, source_type: srcAr(r.source_type), account: `${r.account_code} ${r.account_name}`, description: r.description || '', cc: r.cost_center_name || '', debit: num(r.debit), credit: num(r.credit) }[c.key])))),
       onPrint: () => printReport({ title, period: `من ${st.f.from} إلى ${st.f.to}`, scope: 'الشركة', table: buildTable(), wide: true }),
     }),
   ]);

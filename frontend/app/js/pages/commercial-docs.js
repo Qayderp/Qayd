@@ -100,7 +100,7 @@ registerPage('commercial-docs', (container) => {
       ),
       h('div.qd-row-actions', {},
         canWrite ? h('button.qd-btn-primary', { type: 'button', on: { click: () => openCreateDialog('quotation') } }, '+ عرض سعر / مستند جديد') : null,
-        docs.length ? h('button.qd-btn-ghost', { type: 'button', on: { click: exportCsv } }, 'تصدير CSV') : null,
+        docs.length ? h('button.qd-btn-ghost', { type: 'button', on: { click: exportCsv } }, 'تصدير إكسل') : null,
       ),
     );
   }
@@ -133,7 +133,7 @@ registerPage('commercial-docs', (container) => {
       mount(page, [header(), filtersBar(), h('div.qd-card', {}, h('p.qd-muted', {}, 'لا توجد مستندات مطابقة للفلتر الحالي.'))]);
       return;
     }
-    const table = h('div.qd-table-wrap', {},
+    const table = h('div.qd-card.qd-table-wrap', {},
       h('table.qd-table', {},
         h('thead', {}, h('tr', {},
           h('th', {}, 'رقم المستند'),
@@ -141,7 +141,7 @@ registerPage('commercial-docs', (container) => {
           h('th', {}, 'الجهة'),
           h('th', {}, 'التاريخ'),
           h('th', {}, 'صالح حتى'),
-          h('th', {}, 'الإجمالي'),
+          h('th.qd-num', {}, 'الإجمالي'),
           h('th', {}, 'الحالة'),
           h('th', {}, 'إجراءات'),
         )),
@@ -154,7 +154,7 @@ registerPage('commercial-docs', (container) => {
             h('td', {}, d.party_name || '—'),
             h('td', { dir: 'ltr' }, String(d.doc_date || '').slice(0, 10)),
             h('td', { dir: 'ltr' }, d.valid_until ? String(d.valid_until).slice(0, 10) : '—'),
-            h('td', { dir: 'ltr' }, h('strong', {}, money(d.total))),
+            h('td.qd-num', {}, h('strong', {}, money(d.total))),
             h('td', {}, h(`span.qd-chip.${stCls}`, {}, stLbl)),
             h('td', {}, h('div.qd-row-actions', {},
               canWrite && d.status === 'draft'
@@ -236,8 +236,8 @@ registerPage('commercial-docs', (container) => {
     if (!variants.length) variants = await loadVariantsLite().catch(() => []);
     const errEl = h('div');
     const typeSel = h('select', {},
-      h('option', { value: 'quotation', selected: defaultType === 'quotation' }, 'عرض سعر (Quotation)'),
-      h('option', { value: 'purchase_requisition', selected: defaultType === 'purchase_requisition' }, 'طلب شراء (Purchase Requisition)'),
+      h('option', { value: 'quotation', selected: defaultType === 'quotation' }, 'عرض سعر'),
+      h('option', { value: 'purchase_requisition', selected: defaultType === 'purchase_requisition' }, 'طلب شراء'),
       h('option', { value: 'custom', selected: defaultType === 'custom' }, 'نمط مستند مخصص'),
     );
     const patIn = h('input', { type: 'text', value: 'عرض سعر تجاري', placeholder: 'اسم النمط' });
@@ -255,7 +255,7 @@ registerPage('commercial-docs', (container) => {
     function renderLines() {
       mount(linesBox, [
         ...lines.map((l, idx) => h('div.qd-filters-row', { style: 'margin-bottom:8px;align-items:flex-end' },
-          h('label.qd-field', { style: 'flex:2' }, h('span', {}, `صنف من الكتالوج ${idx + 1}`),
+          h('label.qd-field', { style: 'flex:2' }, h('span', {}, `صنف من القائمة ${idx + 1}`),
             h('select', {
               on: {
                 change: (e) => {
@@ -300,7 +300,7 @@ registerPage('commercial-docs', (container) => {
           h('label.qd-field', {}, h('span', {}, 'المخزن'), whSel),
         ),
         h('div.qd-filters-row', {},
-          h('label.qd-field', {}, h('span', {}, 'العميل / المورد'), partySel),
+          h('label.qd-field', {}, h('span', {}, 'الزبون / المورّد'), partySel),
           h('label.qd-field', {}, h('span', {}, 'الخصم'), discIn),
         ),
         h('div.qd-filters-row', {},
@@ -353,10 +353,10 @@ registerPage('commercial-docs', (container) => {
   function printDoc(d) {
     const ls = Array.isArray(d.lines) ? d.lines : [];
     const tbl = h('table.qd-table', {},
-      h('thead', {}, h('tr', {}, h('th', {}, '#'), h('th', {}, 'البند'), h('th', {}, 'الكمية'), h('th', {}, 'السعر'), h('th', {}, 'الإجمالي'))),
+      h('thead', {}, h('tr', {}, h('th', {}, '#'), h('th', {}, 'البند'), h('th.qd-num', {}, 'الكمية'), h('th.qd-num', {}, 'السعر'), h('th.qd-num', {}, 'الإجمالي'))),
       h('tbody', {},
-        ...ls.map((l, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, l.description || '—'), h('td', {}, qty(l.qty)), h('td', {}, money(l.price)), h('td', {}, money((Number(l.qty) || 0) * (Number(l.price) || 0))))),
-        h('tr.qd-rep-total', {}, h('td', { colspan: 4 }, 'الإجمالي بعد الخصم'), h('td', {}, money(d.total))),
+        ...ls.map((l, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, l.description || '—'), h('td.qd-num', {}, qty(l.qty)), h('td.qd-num', {}, money(l.price)), h('td.qd-num', {}, money((Number(l.qty) || 0) * (Number(l.price) || 0))))),
+        h('tr.qd-rep-total', {}, h('td', { colspan: 4 }, 'الإجمالي بعد الخصم'), h('td.qd-num', {}, money(d.total))),
       ),
     );
     printReport({

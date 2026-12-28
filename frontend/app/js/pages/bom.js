@@ -88,13 +88,13 @@ registerPage('bom', (container) => {
   function header() {
     return h('div.qd-inv-head', {},
       h('div', {},
-        h('h1', {}, 'التجميع والتفكيك (BOM)'),
-        h('p.qd-muted', {}, 'تعريف وصفات التركيب (منتج تام ومكوناته) وتنفيذ أوامر التجميع والتفكيك بترحيل مخزني فعلي وفق IAS 2.'),
+        h('h1', {}, 'التجميع والتفكيك'),
+        h('p.qd-muted', {}, 'تعريف وصفات التركيب (منتج تام ومكوّناته) وتنفيذ أوامر التجميع والتفكيك مع تحديث المخزون والتكلفة تلقائياً.'),
       ),
       h('div.qd-row-actions', {},
         canAdjust ? h('button.qd-btn-primary', { type: 'button', on: { click: () => openRecipeDialog() } }, '+ وصفة تجميع جديدة') : null,
-        tab === 'orders' && orders.length ? h('button.qd-btn-ghost', { type: 'button', on: { click: exportOrdersCsv } }, 'تصدير CSV') : null,
-        tab === 'orders' && orders.length ? h('button.qd-btn-ghost', { type: 'button', on: { click: printOrders } }, 'طباعة A4') : null,
+        tab === 'orders' && orders.length ? h('button.qd-btn-ghost', { type: 'button', on: { click: exportOrdersCsv } }, 'تصدير إكسل') : null,
+        tab === 'orders' && orders.length ? h('button.qd-btn-ghost', { type: 'button', on: { click: printOrders } }, 'طباعة') : null,
       ),
     );
   }
@@ -122,12 +122,12 @@ registerPage('bom', (container) => {
         h('p.qd-muted', {}, 'لا توجد وصفات تجميع مسجّلة بعد. أضف وصفة لتجميع عدة أصناف خام في منتج تام أو تفكيك طقم إلى مكوناته.'),
       );
     }
-    return h('div.qd-table-wrap', {},
+    return h('div.qd-card.qd-table-wrap', {},
       h('table.qd-table', {},
         h('thead', {}, h('tr', {},
           h('th', {}, 'اسم الوصفة'),
           h('th', {}, 'المنتج التام'),
-          h('th', {}, 'كمية الإنتاج'),
+          h('th.qd-num', {}, 'كمية الإنتاج'),
           h('th', {}, 'المكونات'),
           h('th', {}, 'الإجراء'),
         )),
@@ -136,7 +136,7 @@ registerPage('bom', (container) => {
           return h('tr', {},
             h('td', {}, h('strong', {}, r.name), r.notes ? h('div.qd-muted', {}, r.notes) : null),
             h('td', {}, r.finished_name || '—'),
-            h('td', { dir: 'ltr' }, qty(r.output_qty)),
+            h('td.qd-num', {}, qty(r.output_qty)),
             h('td', {}, ...comps.map((c) => h('span.qd-chip', { style: 'margin-inline-end:4px;margin-bottom:4px' }, `${c.name} × ${qty(c.qty)}`))),
             h('td', {}, canAdjust ? h('div.qd-row-actions', {},
               h('button.qd-btn-primary', { type: 'button', on: { click: () => openExecuteDialog(r, 'assemble') } }, 'تجميع'),
@@ -153,20 +153,20 @@ registerPage('bom', (container) => {
       h('option', { value: '' }, 'كل المخازن'),
       ...warehouses.map((w) => h('option', { value: w.id, selected: warehouseFilter === w.id }, w.name)),
     );
-    const bar = h('div.qd-filters-row', {}, h('label.qd-field', {}, h('span', {}, 'المخزن'), whSel));
+    const bar = h('div.qd-card.qd-filters-row', {}, h('label.qd-field', {}, h('span', {}, 'المخزن'), whSel));
 
     if (!orders.length) {
       return h('div', {}, bar, h('div.qd-card', {}, h('p.qd-muted', {}, 'لم تُنفّذ أي أوامر تجميع أو تفكيك بعد.')));
     }
-    return h('div', {}, bar, h('div.qd-table-wrap', {},
+    return h('div', {}, bar, h('div.qd-card.qd-table-wrap', {},
       h('table.qd-table', {},
         h('thead', {}, h('tr', {},
           h('th', {}, 'التاريخ'),
           h('th', {}, 'الوصفة'),
           h('th', {}, 'المخزن'),
           h('th', {}, 'العملية'),
-          h('th', {}, 'الكمية'),
-          h('th', {}, 'التكلفة المرحّلة (IAS 2)'),
+          h('th.qd-num', {}, 'الكمية'),
+          h('th.qd-num', {}, 'التكلفة المرحّلة'),
           h('th', {}, 'ملاحظات'),
         )),
         h('tbody', {}, ...orders.map((o) => h('tr', {},
@@ -174,8 +174,8 @@ registerPage('bom', (container) => {
           h('td', {}, h('strong', {}, o.recipe_name)),
           h('td', {}, o.warehouse_name),
           h('td', {}, h(`span.qd-chip.${o.mode === 'assemble' ? 'qd-chip-success' : 'qd-chip-warn'}`, {}, MODE_LBL[o.mode] || o.mode)),
-          h('td', { dir: 'ltr' }, qty(o.qty)),
-          h('td', { dir: 'ltr' }, money(o.total_cost)),
+          h('td.qd-num', {}, qty(o.qty)),
+          h('td.qd-num', {}, money(o.total_cost)),
           h('td', {}, o.notes || '—'),
         ))),
       ),
@@ -213,7 +213,7 @@ registerPage('bom', (container) => {
     renderCompRows();
 
     showModal({
-      title: 'وصفة تجميع جديدة (BOM)',
+      title: 'وصفة تجميع جديدة',
       body: h('div', {},
         errEl,
         h('label.qd-field', {}, h('span', {}, 'اسم الوصفة *'), nameIn),
@@ -314,18 +314,21 @@ registerPage('bom', (container) => {
   }
 
   function exportOrdersCsv() {
-    downloadCsv('bom-orders.csv',
+    downloadCsv('bom-orders.csv', [companyName(), 'سجل أوامر التجميع والتفكيك', today()],
       ['التاريخ', 'الوصفة', 'المخزن', 'العملية', 'الكمية', 'التكلفة المرحّلة', 'ملاحظات'],
       orders.map((o) => [String(o.doc_date || '').slice(0, 10), o.recipe_name, o.warehouse_name, MODE_LBL[o.mode] || o.mode, qty(o.qty), o.total_cost, o.notes || '']),
     );
   }
 
   function printOrders() {
+    const tbl = page.querySelector('table.qd-table');
+    if (!tbl) return;
     printReport({
-      title: 'سجل أوامر التجميع والتفكيك (BOM)',
-      company: companyName(),
-      columns: ['التاريخ', 'الوصفة', 'المخزن', 'العملية', 'الكمية', 'التكلفة المرحّلة'],
-      rows: orders.map((o) => [String(o.doc_date || '').slice(0, 10), o.recipe_name, o.warehouse_name, MODE_LBL[o.mode] || o.mode, qty(o.qty), money(o.total_cost)]),
+      title: 'سجل أوامر التجميع والتفكيك',
+      period: today(),
+      scope: companyName(),
+      table: tbl.cloneNode(true),
+      wide: true,
     });
   }
 

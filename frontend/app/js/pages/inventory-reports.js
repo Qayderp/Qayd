@@ -121,15 +121,15 @@ registerPage('inventory-reports', (container) => {
     return h('div.qd-inv-head', {},
       h('div', {},
         h('h1', {}, 'تقارير المخزون وإعادة الطلب'),
-        h('p.qd-muted', {}, 'متابعة نواقص المخزون، تنبيهات الصلاحية، وتقييم المخزون وفق المتوسط المرجح المتحرك (IAS 2).'),
+        h('p.qd-muted', {}, 'متابعة نواقص المخزون، تنبيهات الصلاحية، وتقييم المخزون حسب متوسط التكلفة والهامش المتوقع.'),
       ),
       h('div.qd-row-actions', {},
         tab === 'reorder' && canOrder && rows.length
           ? h('button.qd-btn-primary', { type: 'button', on: { click: createRequisitionFromDeficits } }, '+ إنشاء طلب شراء من النواقص')
           : null,
         canCatalog ? h('button.qd-btn-ghost', { type: 'button', on: { click: () => openLimitsDialog() } }, 'تعيين حد إعادة الطلب') : null,
-        rows.length ? h('button.qd-btn-ghost', { type: 'button', on: { click: exportCsv } }, 'تصدير CSV') : null,
-        rows.length ? h('button.qd-btn-ghost', { type: 'button', on: { click: printCurrent } }, 'طباعة A4') : null,
+        rows.length ? h('button.qd-btn-ghost', { type: 'button', on: { click: exportCsv } }, 'تصدير إكسل') : null,
+        rows.length ? h('button.qd-btn-ghost', { type: 'button', on: { click: printCurrent } }, 'طباعة') : null,
       ),
     );
   }
@@ -148,7 +148,7 @@ registerPage('inventory-reports', (container) => {
       ...[
         ['reorder', 'إعادة الطلب والنواقص'],
         ['expiry', 'تنبيهات الصلاحية والدفعات'],
-        ['valuation', 'تقييم المخزون (IAS 2) والهامش'],
+        ['valuation', 'تقييم المخزون والهامش'],
       ].map(([k, lbl]) => h(`button.qd-inv-fchip${tab === k ? '.qd-on' : ''}`, {
         type: 'button', 'data-tab': k, on: { click: () => { tab = k; refresh(); } },
       }, lbl)),
@@ -167,12 +167,12 @@ registerPage('inventory-reports', (container) => {
   function renderReorder() {
     const COLS = [
       { key: 'product', label: 'الصنف / المتغير' },
-      { key: 'sku', label: 'SKU' },
+      { key: 'sku', label: 'رمز الصنف' },
       { key: 'warehouse', label: 'المخزن' },
-      { key: 'on_hand', label: 'الرصيد الحالي' },
-      { key: 'min_stock', label: 'حد الطلب' },
-      { key: 'deficit', label: 'العجز' },
-      { key: 'suggested', label: 'الكمية المقترحة' },
+      { key: 'on_hand', label: 'الرصيد الحالي', num: true },
+      { key: 'min_stock', label: 'حد الطلب', num: true },
+      { key: 'deficit', label: 'العجز', num: true },
+      { key: 'suggested', label: 'الكمية المقترحة', num: true },
     ];
     const vis = COLS.filter((c) => !hiddenReorderCols.has(c.key));
     const colPanel = columnTogglePanel(COLS, hiddenReorderCols, render);
@@ -181,10 +181,10 @@ registerPage('inventory-reports', (container) => {
       return h('div', {}, colPanel, h('div.qd-card', {}, h('p.qd-muted', {}, 'لا توجد أصناف تحت حد إعادة الطلب حالياً. استخدم زر «تعيين حد إعادة الطلب» لتفعيل المراقبة على أي صنف.')));
     }
     return h('div', {}, colPanel,
-      h('div.qd-table-wrap', {},
+      h('div.qd-card.qd-table-wrap', {},
         h('table.qd-table', {},
           h('thead', {}, h('tr', {},
-            ...vis.map((c) => h('th', {}, c.label)),
+            ...vis.map((c) => h(c.num ? 'th.qd-num' : 'th', {}, c.label)),
             canCatalog ? h('th', {}, 'تعديل') : null,
           )),
           h('tbody', {}, ...rows.map((r) => h('tr.qd-drill-row', {
@@ -195,16 +195,16 @@ registerPage('inventory-reports', (container) => {
               if (c.key === 'product') return h('td', {}, h('strong', {}, r.product_name), r.variant_label ? h('span.qd-muted', {}, ` — ${r.variant_label}`) : null);
               if (c.key === 'sku') return h('td', { dir: 'ltr' }, r.sku || '—');
               if (c.key === 'warehouse') return h('td', {}, r.warehouse_name);
-              if (c.key === 'on_hand') return h('td', { dir: 'ltr' }, qty(r.on_hand));
-              if (c.key === 'min_stock') return h('td', { dir: 'ltr' }, qty(r.min_stock));
-              if (c.key === 'deficit') return h('td', { dir: 'ltr' }, h('span.qd-chip.qd-chip-danger', {}, qty(r.deficit)));
-              return h('td', { dir: 'ltr' }, h('strong', {}, qty(r.suggested_order)));
+              if (c.key === 'on_hand') return h('td.qd-num', {}, qty(r.on_hand));
+              if (c.key === 'min_stock') return h('td.qd-num', {}, qty(r.min_stock));
+              if (c.key === 'deficit') return h('td.qd-num', {}, h('span.qd-chip.qd-chip-danger', {}, qty(r.deficit)));
+              return h('td.qd-num', {}, h('strong', {}, qty(r.suggested_order)));
             }),
             canCatalog ? h('td', {}, h('button.qd-btn-ghost', { type: 'button', on: { click: (ev) => { ev.stopPropagation(); openLimitsDialog(r.variant_id, r.min_stock, r.max_stock); } } }, 'تعديل الحد')) : null,
           ))),
         ),
       ),
-      h('p.qd-muted.qd-inv-note', {}, 'تلميح: انقر مرتين (Double-Click) على أي صنف لفتح حركاته المخزنية، أو اضغط «+ إنشاء طلب شراء من النواقص» لتوليد طلب شراء فوري.'),
+      h('p.qd-muted.qd-inv-note', {}, 'تلميح: انقر مرتين على أي صنف لفتح حركاته المخزنية، أو اضغط «+ إنشاء طلب شراء من النواقص» لتوليد طلب شراء فوري.'),
     );
   }
 
@@ -212,15 +212,15 @@ registerPage('inventory-reports', (container) => {
     if (!rows.length) {
       return h('div.qd-card', {}, h('p.qd-muted', {}, `لا توجد دفعات منتهية أو قريبة من الانتهاء خلال ${daysHorizon} يوماً.`));
     }
-    return h('div.qd-table-wrap', {},
+    return h('div.qd-card.qd-table-wrap', {},
       h('table.qd-table', {},
         h('thead', {}, h('tr', {},
           h('th', {}, 'رقم الدفعة'),
           h('th', {}, 'الصنف'),
           h('th', {}, 'المخزن'),
           h('th', {}, 'تاريخ الانتهاء'),
-          h('th', {}, 'الأيام المتبقية'),
-          h('th', {}, 'الرصيد'),
+          h('th.qd-num', {}, 'الأيام المتبقية'),
+          h('th.qd-num', {}, 'الرصيد'),
           h('th', {}, 'الحالة'),
         )),
         h('tbody', {}, ...rows.map((r) => h('tr', {},
@@ -228,8 +228,8 @@ registerPage('inventory-reports', (container) => {
           h('td', {}, r.product_name + (r.variant_label ? ` — ${r.variant_label}` : '')),
           h('td', {}, r.warehouse_name),
           h('td', { dir: 'ltr' }, String(r.expiry_date || '').slice(0, 10)),
-          h('td', { dir: 'ltr' }, String(r.days_left)),
-          h('td', { dir: 'ltr' }, qty(r.on_hand)),
+          h('td.qd-num', {}, String(r.days_left)),
+          h('td.qd-num', {}, qty(r.on_hand)),
           h('td', {}, h(`span.qd-chip.${r.expiry_status === 'expired' ? 'qd-chip-danger' : 'qd-chip-warn'}`, {},
             r.expiry_status === 'expired' ? 'منتهي الصلاحية' : 'قريب الانتهاء')),
         ))),
@@ -241,20 +241,20 @@ registerPage('inventory-reports', (container) => {
     const totCost = rows.reduce((a, r) => a + Number(r.stock_value || 0), 0);
     const totRetail = rows.reduce((a, r) => a + Number(r.retail_value || 0), 0);
     const totMargin = rows.reduce((a, r) => a + Number(r.expected_margin || 0), 0);
-    const kpis = h('div.qd-cards', { style: 'margin-bottom:14px' },
-      h('div.qd-card', {}, h('h3', {}, 'إجمالي تكلفة المخزون (IAS 2)'), h('p.qd-muted', { dir: 'ltr' }, h('strong', {}, money(totCost)))),
-      h('div.qd-card', {}, h('h3', {}, 'القيمة البيعية المتوقعة'), h('p.qd-muted', { dir: 'ltr' }, h('strong', {}, money(totRetail)))),
-      h('div.qd-card', {}, h('h3', {}, 'الهامش المتوقع'), h('p.qd-muted', { dir: 'ltr' }, h('strong', {}, money(totMargin)))),
+    const kpis = h('div.qd-kpi-strip', {},
+      h('div.qd-kpi-box', {}, h('small', {}, 'إجمالي تكلفة المخزون'), h('strong', { dir: 'ltr' }, money(totCost))),
+      h('div.qd-kpi-box', {}, h('small', {}, 'القيمة البيعية المتوقعة'), h('strong', { dir: 'ltr' }, money(totRetail))),
+      h('div.qd-kpi-box', {}, h('small', {}, 'الهامش المتوقع'), h('strong', { dir: 'ltr' }, money(totMargin))),
     );
 
     const COLS = [
       { key: 'product', label: 'الصنف' },
       { key: 'warehouse', label: 'المخزن' },
-      { key: 'on_hand', label: 'الكمية' },
-      { key: 'unit_cost', label: 'متوسط التكلفة' },
-      { key: 'stock_value', label: 'قيمة المخزون' },
-      { key: 'sale_price', label: 'سعر البيع' },
-      { key: 'expected_margin', label: 'الهامش المتوقع' },
+      { key: 'on_hand', label: 'الكمية', num: true },
+      { key: 'unit_cost', label: 'متوسط التكلفة', num: true },
+      { key: 'stock_value', label: 'قيمة المخزون', num: true },
+      { key: 'sale_price', label: 'سعر البيع', num: true },
+      { key: 'expected_margin', label: 'الهامش المتوقع', num: true },
     ];
     const vis = COLS.filter((c) => !hiddenValCols.has(c.key));
     const colPanel = columnTogglePanel(COLS, hiddenValCols, render);
@@ -263,24 +263,24 @@ registerPage('inventory-reports', (container) => {
       return h('div', {}, kpis, colPanel, h('div.qd-card', {}, h('p.qd-muted', {}, 'لا توجد أرصدة مخزون موجبة للتقييم حالياً.')));
     }
     return h('div', {}, kpis, colPanel,
-      h('div.qd-table-wrap', {},
+      h('div.qd-card.qd-table-wrap', {},
         h('table.qd-table', {},
-          h('thead', {}, h('tr', {}, ...vis.map((c) => h('th', {}, c.label)))),
+          h('thead', {}, h('tr', {}, ...vis.map((c) => h(c.num ? 'th.qd-num' : 'th', {}, c.label)))),
           h('tbody', {}, ...rows.map((r) => h('tr.qd-drill-row', {
             title: 'انقر مرتين لفتح حركات هذا الصنف',
             on: { dblclick: () => { if (r.variant_id) window.location.hash = `#/inventory/movements?variant=${r.variant_id}`; } },
           }, ...vis.map((c) => {
             if (c.key === 'product') return h('td', {}, h('strong', {}, r.product_name), r.variant_label ? h('span.qd-muted', {}, ` — ${r.variant_label}`) : null);
             if (c.key === 'warehouse') return h('td', {}, r.warehouse_name);
-            if (c.key === 'on_hand') return h('td', { dir: 'ltr' }, qty(r.on_hand));
-            if (c.key === 'unit_cost') return h('td', { dir: 'ltr' }, money(r.unit_cost));
-            if (c.key === 'stock_value') return h('td', { dir: 'ltr' }, h('strong', {}, money(r.stock_value)));
-            if (c.key === 'sale_price') return h('td', { dir: 'ltr' }, money(r.sale_price));
-            return h('td', { dir: 'ltr' }, money(r.expected_margin));
+            if (c.key === 'on_hand') return h('td.qd-num', {}, qty(r.on_hand));
+            if (c.key === 'unit_cost') return h('td.qd-num', {}, money(r.unit_cost));
+            if (c.key === 'stock_value') return h('td.qd-num', {}, h('strong', {}, money(r.stock_value)));
+            if (c.key === 'sale_price') return h('td.qd-num', {}, money(r.sale_price));
+            return h('td.qd-num', {}, money(r.expected_margin));
           })))),
         ),
       ),
-      h('p.qd-muted.qd-inv-note', {}, 'تلميح: انقر مرتين (Double-Click) على أي صنف للانتقال مباشرة إلى بطاقة حركاته المخزنية.'),
+      h('p.qd-muted.qd-inv-note', {}, 'تلميح: انقر مرتين على أي صنف للانتقال مباشرة إلى بطاقة حركاته المخزنية.'),
     );
   }
 
@@ -329,14 +329,14 @@ registerPage('inventory-reports', (container) => {
   function exportCsv() {
     if (tab === 'reorder') {
       downloadCsv('stock-reorder.csv', [companyName(), 'إعادة الطلب والنواقص'],
-        ['الصنف', 'المتغير', 'SKU', 'المخزن', 'الرصيد', 'حد الطلب', 'العجز', 'المقترح للطلب'],
+        ['الصنف', 'المتغير', 'رمز الصنف', 'المخزن', 'الرصيد', 'حد الطلب', 'العجز', 'المقترح للطلب'],
         rows.map((r) => [r.product_name, r.variant_label, r.sku, r.warehouse_name, r.on_hand, r.min_stock, r.deficit, r.suggested_order]));
     } else if (tab === 'expiry') {
       downloadCsv('stock-expiry.csv', [companyName(), 'تنبيهات الصلاحية'],
         ['الدفعة', 'الصنف', 'المخزن', 'الانتهاء', 'الأيام المتبقية', 'الرصيد', 'الحالة'],
         rows.map((r) => [r.lot_no, r.product_name, r.warehouse_name, String(r.expiry_date || '').slice(0, 10), r.days_left, r.on_hand, r.expiry_status]));
     } else {
-      downloadCsv('stock-valuation-ias2.csv', [companyName(), 'تقييم المخزون IAS 2'],
+      downloadCsv('stock-valuation-ias2.csv', [companyName(), 'تقييم المخزون'],
         ['الصنف', 'المتغير', 'المخزن', 'الكمية', 'متوسط التكلفة', 'قيمة المخزون', 'سعر البيع', 'الهامش المتوقع'],
         rows.map((r) => [r.product_name, r.variant_label, r.warehouse_name, r.on_hand, r.unit_cost, r.stock_value, r.sale_price, r.expected_margin]));
     }
@@ -348,7 +348,7 @@ registerPage('inventory-reports', (container) => {
     const titles = {
       reorder: 'تقرير إعادة الطلب ونواقص المخزون',
       expiry: `تقرير تنبيهات الصلاحية (خلال ${daysHorizon} يوماً)`,
-      valuation: 'تقرير تقييم المخزون (IAS 2) والهامش المتوقع',
+      valuation: 'تقرير تقييم المخزون والهامش المتوقع',
     };
     printReport({
       title: titles[tab] || 'تقرير المخزون',

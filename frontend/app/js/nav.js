@@ -58,7 +58,7 @@ export const TABS = [
       { key: 'inventory-transfers', label: 'المناقلة بين المخازن', path: '#/inventory/transfers', page: 'transfers', permissions: ['inventory.view'] },
       { key: 'inventory-requests', label: 'الطلب من فرع', path: '#/inventory/requests', page: 'requests', permissions: ['stock_requests.create', 'stock_requests.respond'] },
       { key: 'inventory-counts', label: 'الجرد', path: '#/inventory/counts', page: 'counts', permissions: ['audit.count', 'audit.approve'] },
-      { key: 'inventory-bom', label: 'التجميع والتفكيك (BOM)', path: '#/inventory/bom', page: 'bom', permissions: ['inventory.view', 'inventory.adjust'] },
+      { key: 'inventory-bom', label: 'التجميع والتفكيك', path: '#/inventory/bom', page: 'bom', permissions: ['inventory.view', 'inventory.adjust'] },
       { key: 'inventory-reports', label: 'تقارير المخزون وإعادة الطلب', path: '#/inventory/reports', page: 'inventory-reports', permissions: ['inventory.view'] },
       { key: 'inventory-labels', label: 'ملصقات الباركود', path: '#/inventory/labels', page: 'barcode-labels', permissions: ['catalog.view', 'inventory.view'] },
       { key: 'inventory-tracking', label: 'الدفعات والسيريال', path: '#/inventory/tracking', page: 'tracking', permissions: ['inventory.view'] },

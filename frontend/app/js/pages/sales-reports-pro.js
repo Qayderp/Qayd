@@ -130,8 +130,8 @@ registerPage('sales-reports', (container) => {
       ),
       h('div.qd-row-actions', {},
         tab === 'reps' && canPost ? h('button.qd-btn-primary', { type: 'button', on: { click: openRepTargetDialog } }, '+ تعيين هدف مندوب') : null,
-        tab !== 'controls' ? h('button.qd-btn-ghost', { type: 'button', on: { click: exportCsv } }, 'تصدير CSV') : null,
-        tab !== 'controls' ? h('button.qd-btn-ghost', { type: 'button', on: { click: printCurrent } }, 'طباعة A4') : null,
+        tab !== 'controls' ? h('button.qd-btn-ghost', { type: 'button', on: { click: exportCsv } }, 'تصدير إكسل') : null,
+        tab !== 'controls' ? h('button.qd-btn-ghost', { type: 'button', on: { click: printCurrent } }, 'طباعة') : null,
       ),
     );
   }
@@ -169,7 +169,7 @@ registerPage('sales-reports', (container) => {
     const fTo = h('input', { type: 'date', value: toDate, on: { change: (e) => { toDate = e.target.value; refresh(); } } });
     const fBr = h('select', { on: { change: (e) => { branchFilter = e.target.value; refresh(); } } },
       h('option', { value: '' }, 'كل الفروع'), ...branches.map((b) => h('option', { value: b.id, selected: branchFilter === b.id }, b.name)));
-    const bar = h('div.qd-filters-row', { style: 'margin-bottom:12px' },
+    const bar = h('div.qd-card.qd-filters-row', {},
       h('label.qd-field', {}, h('span', {}, 'من تاريخ'), fFrom),
       h('label.qd-field', {}, h('span', {}, 'إلى تاريخ'), fTo),
       h('label.qd-field', {}, h('span', {}, 'الفرع'), fBr),
@@ -180,22 +180,22 @@ registerPage('sales-reports', (container) => {
     const totProfit = profitRows.reduce((a, r) => a + Number(r.gross_profit || 0), 0);
     const marginPct = totSales > 0 ? ((totProfit / totSales) * 100).toFixed(2) : '0.00';
 
-    const kpis = h('div.qd-cards', { style: 'margin-bottom:14px' },
-      h('div.qd-card', {}, h('h3', {}, 'إجمالي المبيعات'), h('p.qd-muted', { dir: 'ltr' }, h('strong', {}, money(totSales)))),
-      h('div.qd-card', {}, h('h3', {}, 'تكلفة المبيعات (COGS)'), h('p.qd-muted', { dir: 'ltr' }, h('strong', {}, money(totCost)))),
-      h('div.qd-card', {}, h('h3', {}, 'مجمل الربح'), h('p.qd-muted', { dir: 'ltr' }, h('strong', {}, money(totProfit)))),
-      h('div.qd-card', {}, h('h3', {}, 'نسبة هامش الربح'), h('p.qd-muted', { dir: 'ltr' }, h('strong', {}, `${marginPct}%`))),
+    const kpis = h('div.qd-kpi-strip', {},
+      h('div.qd-kpi-box', {}, h('small', {}, 'إجمالي المبيعات'), h('strong', { dir: 'ltr' }, money(totSales))),
+      h('div.qd-kpi-box', {}, h('small', {}, 'تكلفة المبيعات'), h('strong', { dir: 'ltr' }, money(totCost))),
+      h('div.qd-kpi-box', {}, h('small', {}, 'مجمل الربح'), h('strong', { dir: 'ltr' }, money(totProfit))),
+      h('div.qd-kpi-box', {}, h('small', {}, 'نسبة هامش الربح'), h('strong', { dir: 'ltr' }, `${marginPct}%`)),
     );
 
     const COLS = [
       { key: 'invoice_no', label: 'رقم الفاتورة' },
       { key: 'doc_date', label: 'التاريخ' },
-      { key: 'customer_name', label: 'العميل' },
+      { key: 'customer_name', label: 'الزبون' },
       { key: 'channel', label: 'القناة' },
-      { key: 'total_sales', label: 'المبيعات' },
-      { key: 'total_cost', label: 'التكلفة' },
-      { key: 'gross_profit', label: 'مجمل الربح' },
-      { key: 'margin_pct', label: 'الهامش %' },
+      { key: 'total_sales', label: 'المبيعات', num: true },
+      { key: 'total_cost', label: 'التكلفة', num: true },
+      { key: 'gross_profit', label: 'مجمل الربح', num: true },
+      { key: 'margin_pct', label: 'الهامش %', num: true },
     ];
     const vis = COLS.filter((c) => !hiddenProfitCols.has(c.key));
     const colPanel = columnTogglePanel(COLS, hiddenProfitCols, render);
@@ -203,18 +203,18 @@ registerPage('sales-reports', (container) => {
     if (!profitRows.length) {
       return h('div', {}, bar, kpis, colPanel, h('div.qd-card', {}, h('p.qd-muted', {}, 'لا توجد فواتير مبيعات مرحّلة ضمن الفترة المحددة.')));
     }
-    return h('div', {}, bar, kpis, colPanel, h('div.qd-table-wrap', {},
+    return h('div', {}, bar, kpis, colPanel, h('div.qd-card.qd-table-wrap', {},
       h('table.qd-table', {},
-        h('thead', {}, h('tr', {}, ...vis.map((c) => h('th', {}, c.label)))),
+        h('thead', {}, h('tr', {}, ...vis.map((c) => h(c.num ? 'th.qd-num' : 'th', {}, c.label)))),
         h('tbody', {}, ...profitRows.map((r) => h('tr', {}, ...vis.map((c) => {
           if (c.key === 'invoice_no') return h('td', { dir: 'ltr' }, h('strong', {}, r.invoice_no));
           if (c.key === 'doc_date') return h('td', { dir: 'ltr' }, String(r.doc_date || '').slice(0, 10));
           if (c.key === 'customer_name') return h('td', {}, r.customer_name);
           if (c.key === 'channel') return h('td', {}, r.channel === 'pos' ? 'نقطة بيع' : 'مبيعات');
-          if (c.key === 'total_sales') return h('td', { dir: 'ltr' }, money(r.total_sales));
-          if (c.key === 'total_cost') return h('td', { dir: 'ltr' }, money(r.total_cost));
-          if (c.key === 'gross_profit') return h('td', { dir: 'ltr' }, h('strong', {}, money(r.gross_profit)));
-          return h('td', { dir: 'ltr' }, h(`span.qd-chip.${Number(r.margin_pct) >= 0 ? 'qd-chip-success' : 'qd-chip-danger'}`, {}, `${r.margin_pct}%`));
+          if (c.key === 'total_sales') return h('td.qd-num', {}, money(r.total_sales));
+          if (c.key === 'total_cost') return h('td.qd-num', {}, money(r.total_cost));
+          if (c.key === 'gross_profit') return h('td.qd-num', {}, h('strong', {}, money(r.gross_profit)));
+          return h('td.qd-num', {}, h(`span.qd-chip.${Number(r.margin_pct) >= 0 ? 'qd-chip-success' : 'qd-chip-danger'}`, {}, `${r.margin_pct}%`));
         })))),
       ),
     ));
@@ -231,7 +231,7 @@ registerPage('sales-reports', (container) => {
       h('option', { value: 'qty_desc', selected: sortFilter === 'qty_desc' }, 'الأكثر حركة (كمية)'),
       h('option', { value: 'qty_asc', selected: sortFilter === 'qty_asc' }, 'الأقل حركة (كمية)'),
     );
-    const bar = h('div.qd-filters-row', { style: 'margin-bottom:12px' },
+    const bar = h('div.qd-card.qd-filters-row', {},
       h('label.qd-field', {}, h('span', {}, 'من تاريخ'), fFrom),
       h('label.qd-field', {}, h('span', {}, 'إلى تاريخ'), fTo),
       h('label.qd-field', {}, h('span', {}, 'الفرع'), fBr),
@@ -240,13 +240,13 @@ registerPage('sales-reports', (container) => {
 
     const COLS = [
       { key: 'product', label: 'الصنف / المتغير' },
-      { key: 'sku', label: 'SKU' },
-      { key: 'qty_sold', label: 'الكمية المباعة' },
-      { key: 'invoice_count', label: 'الفواتير' },
-      { key: 'total_sales', label: 'صافي المبيعات' },
-      { key: 'total_cost', label: 'التكلفة (IAS 2)' },
-      { key: 'gross_profit', label: 'مجمل الربح' },
-      { key: 'margin_pct', label: 'الهامش %' },
+      { key: 'sku', label: 'رمز الصنف' },
+      { key: 'qty_sold', label: 'الكمية المباعة', num: true },
+      { key: 'invoice_count', label: 'الفواتير', num: true },
+      { key: 'total_sales', label: 'صافي المبيعات', num: true },
+      { key: 'total_cost', label: 'التكلفة', num: true },
+      { key: 'gross_profit', label: 'مجمل الربح', num: true },
+      { key: 'margin_pct', label: 'الهامش %', num: true },
     ];
     const vis = COLS.filter((c) => !hiddenItemCols.has(c.key));
     const colPanel = columnTogglePanel(COLS, hiddenItemCols, render);
@@ -255,71 +255,71 @@ registerPage('sales-reports', (container) => {
       return h('div', {}, bar, colPanel, h('div.qd-card', {}, h('p.qd-muted', {}, 'لا توجد مبيعات أصناف مرحّلة في الفترة المحددة.')));
     }
     return h('div', {}, bar, colPanel,
-      h('div.qd-table-wrap', {},
+      h('div.qd-card.qd-table-wrap', {},
         h('table.qd-table', {},
-          h('thead', {}, h('tr', {}, ...vis.map((c) => h('th', {}, c.label)))),
+          h('thead', {}, h('tr', {}, ...vis.map((c) => h(c.num ? 'th.qd-num' : 'th', {}, c.label)))),
           h('tbody', {}, ...itemProfitRows.map((r) => h('tr.qd-drill-row', {
             title: 'انقر مرتين لفتح حركة هذا الصنف في المخزون',
             on: { dblclick: () => { if (r.variant_id) window.location.hash = `#/inventory/movements?variant=${r.variant_id}`; } },
           }, ...vis.map((c) => {
             if (c.key === 'product') return h('td', {}, h('strong', {}, r.product_name), r.variant_label ? h('span.qd-muted', {}, ` — ${r.variant_label}`) : null);
             if (c.key === 'sku') return h('td', { dir: 'ltr' }, r.sku || '—');
-            if (c.key === 'qty_sold') return h('td', { dir: 'ltr' }, qty(r.qty_sold));
-            if (c.key === 'invoice_count') return h('td', { dir: 'ltr' }, String(r.invoice_count || 0));
-            if (c.key === 'total_sales') return h('td', { dir: 'ltr' }, money(r.total_sales));
-            if (c.key === 'total_cost') return h('td', { dir: 'ltr' }, money(r.total_cost));
-            if (c.key === 'gross_profit') return h('td', { dir: 'ltr' }, h('strong', {}, money(r.gross_profit)));
-            return h('td', { dir: 'ltr' }, h(`span.qd-chip.${Number(r.margin_pct) >= 0 ? 'qd-chip-success' : 'qd-chip-danger'}`, {}, `${r.margin_pct}%`));
+            if (c.key === 'qty_sold') return h('td.qd-num', {}, qty(r.qty_sold));
+            if (c.key === 'invoice_count') return h('td.qd-num', {}, String(r.invoice_count || 0));
+            if (c.key === 'total_sales') return h('td.qd-num', {}, money(r.total_sales));
+            if (c.key === 'total_cost') return h('td.qd-num', {}, money(r.total_cost));
+            if (c.key === 'gross_profit') return h('td.qd-num', {}, h('strong', {}, money(r.gross_profit)));
+            return h('td.qd-num', {}, h(`span.qd-chip.${Number(r.margin_pct) >= 0 ? 'qd-chip-success' : 'qd-chip-danger'}`, {}, `${r.margin_pct}%`));
           })))),
         ),
       ),
-      h('p.qd-muted.qd-inv-note', {}, 'تلميح: انقر مرتين (Double-Click) على أي صنف للانتقال مباشرة إلى بطاقة حركاته المخزنية.'),
+      h('p.qd-muted.qd-inv-note', {}, 'تلميح: انقر مرتين على أي صنف للانتقال مباشرة إلى بطاقة حركاته المخزنية.'),
     );
   }
 
   function renderPartyItems() {
     const fParty = h('select', { on: { change: (e) => { partyFilter = e.target.value; refresh(); } } },
-      h('option', { value: '' }, 'كل العملاء والموردين'),
+      h('option', { value: '' }, 'كل الزبائن والمورّدين'),
       ...partyOptions(parties).map((opt) => { if (opt.value === partyFilter) opt.selected = true; return opt; }),
     );
     const fFrom = h('input', { type: 'date', value: fromDate, on: { change: (e) => { fromDate = e.target.value; refresh(); } } });
     const fTo = h('input', { type: 'date', value: toDate, on: { change: (e) => { toDate = e.target.value; refresh(); } } });
-    const bar = h('div.qd-filters-row', { style: 'margin-bottom:12px' },
-      h('label.qd-field', {}, h('span', {}, 'العميل / المورد'), fParty),
+    const bar = h('div.qd-card.qd-filters-row', {},
+      h('label.qd-field', {}, h('span', {}, 'الزبون / المورّد'), fParty),
       h('label.qd-field', {}, h('span', {}, 'من تاريخ'), fFrom),
       h('label.qd-field', {}, h('span', {}, 'إلى تاريخ'), fTo),
     );
 
     const totAmt = partyItemRows.reduce((a, r) => a + Number(r.line_total || 0), 0);
     const totQty = partyItemRows.reduce((a, r) => a + Number(r.qty || 0), 0);
-    const kpis = h('div.qd-cards', { style: 'margin-bottom:14px' },
-      h('div.qd-card', {}, h('h3', {}, 'عدد السطور'), h('p.qd-muted', { dir: 'ltr' }, h('strong', {}, String(partyItemRows.length)))),
-      h('div.qd-card', {}, h('h3', {}, 'إجمالي الكميات'), h('p.qd-muted', { dir: 'ltr' }, h('strong', {}, qty(totQty)))),
-      h('div.qd-card', {}, h('h3', {}, 'إجمالي القيمة'), h('p.qd-muted', { dir: 'ltr' }, h('strong', {}, money(totAmt)))),
+    const kpis = h('div.qd-kpi-strip', {},
+      h('div.qd-kpi-box', {}, h('small', {}, 'عدد البنود'), h('strong', { dir: 'ltr' }, String(partyItemRows.length))),
+      h('div.qd-kpi-box', {}, h('small', {}, 'إجمالي الكميات'), h('strong', { dir: 'ltr' }, qty(totQty))),
+      h('div.qd-kpi-box', {}, h('small', {}, 'إجمالي القيمة'), h('strong', { dir: 'ltr' }, money(totAmt))),
     );
 
     if (!partyItemRows.length) {
       return h('div', {}, bar, kpis, h('div.qd-card', {}, h('p.qd-muted', {}, 'لا توجد حركات أصناف مسجّلة لهذه الجهة في الفترة المحددة.')));
     }
-    return h('div', {}, bar, kpis, h('div.qd-table-wrap', {},
+    return h('div', {}, bar, kpis, h('div.qd-card.qd-table-wrap', {},
       h('table.qd-table', {},
         h('thead', {}, h('tr', {},
           h('th', {}, 'النوع'),
           h('th', {}, 'رقم المستند'),
           h('th', {}, 'التاريخ'),
           h('th', {}, 'الصنف / المتغير'),
-          h('th', {}, 'الكمية'),
-          h('th', {}, 'السعر'),
-          h('th', {}, 'الإجمالي'),
+          h('th.qd-num', {}, 'الكمية'),
+          h('th.qd-num', {}, 'السعر'),
+          h('th.qd-num', {}, 'الإجمالي'),
         )),
         h('tbody', {}, ...partyItemRows.map((r) => h('tr', {},
           h('td', {}, h(`span.qd-chip.${r.doc_kind === 'sale' ? 'qd-chip-success' : 'qd-chip-info'}`, {}, r.doc_kind === 'sale' ? 'مبيعات' : 'مشتريات')),
           h('td', { dir: 'ltr' }, h('strong', {}, r.doc_no)),
           h('td', { dir: 'ltr' }, String(r.doc_date || '').slice(0, 10)),
           h('td', {}, r.product_name, r.variant_label ? h('span.qd-muted', {}, ` — ${r.variant_label}`) : null),
-          h('td', { dir: 'ltr' }, qty(r.qty)),
-          h('td', { dir: 'ltr' }, money(r.unit_price)),
-          h('td', { dir: 'ltr' }, h('strong', {}, money(r.line_total))),
+          h('td.qd-num', {}, qty(r.qty)),
+          h('td.qd-num', {}, money(r.unit_price)),
+          h('td.qd-num', {}, h('strong', {}, money(r.line_total))),
         ))),
       ),
     ));
@@ -337,7 +337,7 @@ registerPage('sales-reports', (container) => {
       h('option', { value: 'unpaid', selected: payStatusFilter === 'unpaid' }, 'غير مسدّدة'),
       h('option', { value: 'overdue', selected: payStatusFilter === 'overdue' }, 'متأخرة السداد'),
     );
-    const bar = h('div.qd-filters-row', { style: 'margin-bottom:12px' },
+    const bar = h('div.qd-card.qd-filters-row', {},
       h('label.qd-field', {}, h('span', {}, 'من تاريخ'), fFrom),
       h('label.qd-field', {}, h('span', {}, 'إلى تاريخ'), fTo),
       h('label.qd-field', {}, h('span', {}, 'الفرع'), fBr),
@@ -347,25 +347,25 @@ registerPage('sales-reports', (container) => {
     const totAll = invDetailRows.reduce((a, r) => a + Number(r.total || 0), 0);
     const totPaid = invDetailRows.reduce((a, r) => a + Number(r.paid_amount || 0), 0);
     const totRem = invDetailRows.reduce((a, r) => a + Number(r.remaining_amount || 0), 0);
-    const kpis = h('div.qd-cards', { style: 'margin-bottom:14px' },
-      h('div.qd-card', {}, h('h3', {}, 'إجمالي الفواتير'), h('p.qd-muted', { dir: 'ltr' }, h('strong', {}, money(totAll)))),
-      h('div.qd-card', {}, h('h3', {}, 'المحصّل (المدفوع)'), h('p.qd-muted', { dir: 'ltr' }, h('strong', {}, money(totPaid)))),
-      h('div.qd-card', {}, h('h3', {}, 'المتبقي للتحصيل'), h('p.qd-muted', { dir: 'ltr' }, h('strong', {}, money(totRem)))),
+    const kpis = h('div.qd-kpi-strip', {},
+      h('div.qd-kpi-box', {}, h('small', {}, 'إجمالي الفواتير'), h('strong', { dir: 'ltr' }, money(totAll))),
+      h('div.qd-kpi-box', {}, h('small', {}, 'المحصّل (المدفوع)'), h('strong', { dir: 'ltr' }, money(totPaid))),
+      h('div.qd-kpi-box', {}, h('small', {}, 'المتبقي للتحصيل'), h('strong', { dir: 'ltr' }, money(totRem))),
     );
 
     if (!invDetailRows.length) {
       return h('div', {}, bar, kpis, h('div.qd-card', {}, h('p.qd-muted', {}, 'لا توجد فواتير مطابقة للفلتر المحدد.')));
     }
-    return h('div', {}, bar, kpis, h('div.qd-table-wrap', {},
+    return h('div', {}, bar, kpis, h('div.qd-card.qd-table-wrap', {},
       h('table.qd-table', {},
         h('thead', {}, h('tr', {},
           h('th', {}, 'رقم الفاتورة'),
           h('th', {}, 'التاريخ'),
           h('th', {}, 'الاستحقاق'),
-          h('th', {}, 'العميل'),
-          h('th', {}, 'الإجمالي'),
-          h('th', {}, 'المدفوع'),
-          h('th', {}, 'المتبقي'),
+          h('th', {}, 'الزبون'),
+          h('th.qd-num', {}, 'الإجمالي'),
+          h('th.qd-num', {}, 'المدفوع'),
+          h('th.qd-num', {}, 'المتبقي'),
           h('th', {}, 'حالة السداد'),
         )),
         h('tbody', {}, ...invDetailRows.map((r) => {
@@ -375,9 +375,9 @@ registerPage('sales-reports', (container) => {
             h('td', { dir: 'ltr' }, String(r.doc_date || '').slice(0, 10)),
             h('td', { dir: 'ltr' }, r.due_date ? String(r.due_date).slice(0, 10) : '—'),
             h('td', {}, r.customer_name),
-            h('td', { dir: 'ltr' }, money(r.total)),
-            h('td', { dir: 'ltr' }, money(r.paid_amount)),
-            h('td', { dir: 'ltr' }, h('strong', {}, money(r.remaining_amount))),
+            h('td.qd-num', {}, money(r.total)),
+            h('td.qd-num', {}, money(r.paid_amount)),
+            h('td.qd-num', {}, h('strong', {}, money(r.remaining_amount))),
             h('td', {}, h(`span.qd-chip.${cls}`, {}, r.days_overdue > 0 ? `${lbl} (${r.days_overdue} يوم)` : lbl)),
           );
         })),
@@ -389,31 +389,31 @@ registerPage('sales-reports', (container) => {
     const yrIn = h('input', { type: 'number', min: '2000', max: '2199', value: String(yearFilter), on: { change: (e) => { yearFilter = Number(e.target.value) || curYear; refresh(); } } });
     const fBr = h('select', { on: { change: (e) => { branchFilter = e.target.value; refresh(); } } },
       h('option', { value: '' }, 'كل الفروع'), ...branches.map((b) => h('option', { value: b.id, selected: branchFilter === b.id }, b.name)));
-    const bar = h('div.qd-filters-row', { style: 'margin-bottom:12px' },
+    const bar = h('div.qd-card.qd-filters-row', {},
       h('label.qd-field', {}, h('span', {}, 'السنة'), yrIn),
       h('label.qd-field', {}, h('span', {}, 'الفرع'), fBr),
     );
     const maxSales = Math.max(1, ...monthlyRows.map((r) => Number(r.total_sales || 0)));
-    return h('div', {}, bar, h('div.qd-table-wrap', {},
+    return h('div', {}, bar, h('div.qd-card.qd-table-wrap', {},
       h('table.qd-table', {},
         h('thead', {}, h('tr', {},
           h('th', {}, 'الشهر'),
-          h('th', {}, 'عدد الفواتير'),
-          h('th', {}, 'المبيعات'),
-          h('th', {}, 'التكلفة'),
-          h('th', {}, 'مجمل الربح'),
+          h('th.qd-num', {}, 'عدد الفواتير'),
+          h('th.qd-num', {}, 'المبيعات'),
+          h('th.qd-num', {}, 'التكلفة'),
+          h('th.qd-num', {}, 'مجمل الربح'),
           h('th', {}, 'المؤشر'),
         )),
         h('tbody', {}, ...monthlyRows.map((r) => {
           const pct = Math.min(100, Math.round((Number(r.total_sales || 0) / maxSales) * 100));
           return h('tr', {},
             h('td', {}, h('strong', {}, MONTHS_AR[(r.month_no || 1) - 1] || String(r.month_no))),
-            h('td', { dir: 'ltr' }, String(r.invoice_count || 0)),
-            h('td', { dir: 'ltr' }, money(r.total_sales)),
-            h('td', { dir: 'ltr' }, money(r.total_cost)),
-            h('td', { dir: 'ltr' }, h('strong', {}, money(r.gross_profit))),
-            h('td', { style: 'min-width:120px' }, h('div', { style: 'height:8px;border-radius:999px;background:var(--ds-surface-2);overflow:hidden' },
-              h('div', { style: `height:100%;width:${pct}%;background:var(--ds-primary)` }))),
+            h('td.qd-num', {}, String(r.invoice_count || 0)),
+            h('td.qd-num', {}, money(r.total_sales)),
+            h('td.qd-num', {}, money(r.total_cost)),
+            h('td.qd-num', {}, h('strong', {}, money(r.gross_profit))),
+            h('td.qd-meter-cell', {}, h('div.qd-meter-track', {},
+              h('div.qd-meter-fill', { style: `width:${pct}%` }))),
           );
         })),
       ),
@@ -424,30 +424,30 @@ registerPage('sales-reports', (container) => {
     const yrIn = h('input', { type: 'number', min: '2000', max: '2199', value: String(yearFilter), on: { change: (e) => { yearFilter = Number(e.target.value) || curYear; refresh(); } } });
     const moSel = h('select', { on: { change: (e) => { monthFilter = Number(e.target.value) || 1; refresh(); } } },
       ...MONTHS_AR.map((m, i) => h('option', { value: String(i + 1), selected: monthFilter === i + 1 }, `${i + 1} — ${m}`)));
-    const bar = h('div.qd-filters-row', { style: 'margin-bottom:12px' },
+    const bar = h('div.qd-card.qd-filters-row', {},
       h('label.qd-field', {}, h('span', {}, 'السنة'), yrIn),
       h('label.qd-field', {}, h('span', {}, 'الشهر'), moSel),
     );
     if (!repRows.length) {
       return h('div', {}, bar, h('div.qd-card', {}, h('p.qd-muted', {}, 'لم تُعيَّن أهداف مناديب لهذا الشهر بعد. استخدم زر «+ تعيين هدف مندوب» لإضافة هدف ونسبة عمولة.')));
     }
-    return h('div', {}, bar, h('div.qd-table-wrap', {},
+    return h('div', {}, bar, h('div.qd-card.qd-table-wrap', {},
       h('table.qd-table', {},
         h('thead', {}, h('tr', {},
           h('th', {}, 'المندوب'),
-          h('th', {}, 'الهدف الشهري'),
-          h('th', {}, 'المبيعات الفعلية'),
-          h('th', {}, 'نسبة الإنجاز'),
-          h('th', {}, 'نسبة العمولة %'),
-          h('th', {}, 'العمولة المستحقة'),
+          h('th.qd-num', {}, 'الهدف الشهري'),
+          h('th.qd-num', {}, 'المبيعات الفعلية'),
+          h('th.qd-num', {}, 'نسبة الإنجاز'),
+          h('th.qd-num', {}, 'نسبة العمولة %'),
+          h('th.qd-num', {}, 'العمولة المستحقة'),
         )),
         h('tbody', {}, ...repRows.map((r) => h('tr', {},
           h('td', {}, h('strong', {}, r.rep_name)),
-          h('td', { dir: 'ltr' }, money(r.target_amount)),
-          h('td', { dir: 'ltr' }, money(r.actual_sales)),
-          h('td', { dir: 'ltr' }, h(`span.qd-chip.${Number(r.achievement_pct) >= 100 ? 'qd-chip-success' : 'qd-chip-info'}`, {}, `${r.achievement_pct}%`)),
-          h('td', { dir: 'ltr' }, `${r.commission_pct}%`),
-          h('td', { dir: 'ltr' }, h('strong', {}, money(r.commission_amount))),
+          h('td.qd-num', {}, money(r.target_amount)),
+          h('td.qd-num', {}, money(r.actual_sales)),
+          h('td.qd-num', {}, h(`span.qd-chip.${Number(r.achievement_pct) >= 100 ? 'qd-chip-success' : 'qd-chip-info'}`, {}, `${r.achievement_pct}%`)),
+          h('td.qd-num', {}, `${r.commission_pct}%`),
+          h('td.qd-num', {}, h('strong', {}, money(r.commission_amount))),
         ))),
       ),
     ));
@@ -457,7 +457,7 @@ registerPage('sales-reports', (container) => {
     const state = { ...controls };
     const mkToggle = (key, title, desc) => {
       const cb = h('input', { type: 'checkbox', checked: Boolean(state[key]), on: { change: (e) => { state[key] = e.target.checked; } } });
-      return h('label.qd-card', { style: 'display:flex;gap:12px;align-items:flex-start;cursor:pointer' },
+      return h('label.qd-card.qd-toggle-card', {},
         cb,
         h('div', {}, h('strong', {}, title), h('div.qd-muted', {}, desc)),
       );
@@ -467,7 +467,7 @@ registerPage('sales-reports', (container) => {
     return h('div', {},
       errEl,
       h('div.qd-cards', { style: 'margin-bottom:14px' },
-        mkToggle('prevent_below_cost', 'منع البيع بأقل من التكلفة (مُفعَّل بقاعدة البيانات)', 'يرفض الخادم تلقائياً ترحيل أي فاتورة بيع يقل إجماليها عن متوسط التكلفة المرجح (IAS 2).'),
+        mkToggle('prevent_below_cost', 'منع البيع بأقل من التكلفة', 'يمنع النظام تلقائياً ترحيل أي فاتورة بيع يقل إجماليها عن متوسط تكلفة الأصناف.'),
         mkToggle('allow_negative_stock', 'السماح بالمخزون السالب', 'السماح بترحيل فواتير البيع حتى عند عدم كفاية الرصيد المخزني (لا يُنصح به افتراضياً).'),
         mkToggle('allow_line_warehouse', 'تعدد المخازن على سطر الفاتورة', 'تمكين اختيار مخزن مستقل لكل بند داخل فاتورة البيع أو الشراء الواحدة.'),
         mkToggle('require_payment_on_cash', 'إلزام السداد في الفاتورة النقدية', 'اشتراط تحديد الخزينة والمبلغ المدفوع عند ترحيل الفواتير النقدية.'),
@@ -559,11 +559,11 @@ registerPage('sales-reports', (container) => {
   function exportCsv() {
     if (tab === 'profitability') {
       downloadCsv('sales-profitability.csv', [companyName(), 'ربحية الفواتير', `${fromDate} — ${toDate}`],
-        ['رقم الفاتورة', 'التاريخ', 'العميل', 'القناة', 'المبيعات', 'التكلفة', 'مجمل الربح', 'الهامش %'],
+        ['رقم الفاتورة', 'التاريخ', 'الزبون', 'القناة', 'المبيعات', 'التكلفة', 'مجمل الربح', 'الهامش %'],
         profitRows.map((r) => [r.invoice_no, String(r.doc_date || '').slice(0, 10), r.customer_name, r.channel, r.total_sales, r.total_cost, r.gross_profit, r.margin_pct]));
     } else if (tab === 'item_profit') {
       downloadCsv('item-profitability.csv', [companyName(), 'ربحية الأصناف والحركة', `${fromDate} — ${toDate}`],
-        ['الصنف', 'المتغير', 'SKU', 'الكمية', 'الفواتير', 'المبيعات', 'التكلفة', 'الربح', 'الهامش %'],
+        ['الصنف', 'المتغير', 'رمز الصنف', 'الكمية', 'الفواتير', 'المبيعات', 'التكلفة', 'الربح', 'الهامش %'],
         itemProfitRows.map((r) => [r.product_name, r.variant_label, r.sku, r.qty_sold, r.invoice_count, r.total_sales, r.total_cost, r.gross_profit, r.margin_pct]));
     } else if (tab === 'party_items') {
       downloadCsv('party-items-statement.csv', [companyName(), 'كشف حساب الجهة بالأصناف', `${fromDate} — ${toDate}`],
@@ -571,7 +571,7 @@ registerPage('sales-reports', (container) => {
         partyItemRows.map((r) => [r.doc_kind === 'sale' ? 'مبيعات' : 'مشتريات', r.doc_no, String(r.doc_date || '').slice(0, 10), r.product_name, r.variant_label, r.qty, r.unit_price, r.line_total]));
     } else if (tab === 'invoice_details') {
       downloadCsv('invoice-details-collections.csv', [companyName(), 'تفاصيل الفواتير والتحصيلات', `${fromDate} — ${toDate}`],
-        ['الفاتورة', 'التاريخ', 'الاستحقاق', 'العميل', 'الإجمالي', 'المدفوع', 'المتبقي', 'الحالة', 'أيام التأخير'],
+        ['الفاتورة', 'التاريخ', 'الاستحقاق', 'الزبون', 'الإجمالي', 'المدفوع', 'المتبقي', 'الحالة', 'أيام التأخير'],
         invDetailRows.map((r) => [r.invoice_no, String(r.doc_date || '').slice(0, 10), r.due_date || '', r.customer_name, r.total, r.paid_amount, r.remaining_amount, PAY_STATUS_AR[r.payment_status]?.[0] || r.payment_status, r.days_overdue]));
     } else if (tab === 'monthly') {
       downloadCsv(`sales-monthly-${yearFilter}.csv`, [companyName(), `المبيعات الشهرية ${yearFilter}`],

@@ -26,7 +26,7 @@ const REPORTS = [
   ['jb', 'دفتر اليومية المخصّص', 'سجل القيود اليومية مع فلترة بالحد الأدنى للمبلغ والبيان وإخفاء الأعمدة والنقر المزدوج للقيد.'],
   ['st', 'كشف حساب (كلاسيكي)', 'حركة حساب برصيد أول المدة والرصيد الجاري، وكل سطر يفتح قيده.'],
   ['cash', 'يومية الصندوق والبنك (بعمودين)', 'عرض جانبي للوارد مقابل الصادر بـ 3 أوضاع وفلتر الحساب المقابل والنقر المزدوج للقيد.'],
-  ['party', 'كشف حساب عميل / مورد', 'حركات الفواتير والسندات والرصيد الجاري لأي عميل أو مورد مع التصدير والطباعة.'],
+  ['party', 'كشف حساب زبون / مورّد', 'حركات الفواتير والسندات والرصيد الجاري لأي زبون أو مورّد مع التصدير والطباعة.'],
   ['cc', 'دفتر أستاذ مراكز التكلفة', 'تحليل الحركات والقيود المربوطة بمراكز التكلفة مع الإجماليات والوصول لأصل القيد.'],
   ['pl', 'قائمة الدخل المقارنة', 'مجمل الربح والربح التشغيلي وصافي الربح، مع المقارنة بفترة سابقة.'],
   ['bs', 'قائمة المركز المالي', 'الأصول والالتزامات متداولة وغير متداولة، وحقوق الملكية، بتاريخ تختاره.'],
@@ -104,8 +104,8 @@ registerPage('reports', (container) => {
     return h('section.qd-card.qd-rep-doc', {},
       h('div.qd-rep-dochead', {}, h('div', {}, h('h2', {}, title)), h('div.qd-muted.qd-rep-meta', {}, h('div', {}, period), h('div', {}, `${scopeText()} · المبالغ بعملة الشركة`))),
       h('div.qd-rep-tools', {}, ...tools, h('div.qd-rep-spacer'),
-        onCsv ? h('button.qd-btn-secondary', { type: 'button', on: { click: onCsv } }, 'تصدير CSV') : null,
-        onPrint ? h('button.qd-btn-secondary', { type: 'button', on: { click: onPrint } }, 'طباعة A4') : null),
+        onCsv ? h('button.qd-btn-secondary', { type: 'button', on: { click: onCsv } }, 'تصدير إكسل') : null,
+        onPrint ? h('button.qd-btn-secondary', { type: 'button', on: { click: onPrint } }, 'طباعة') : null),
       h('div.qd-table-wrap', {}, table));
   }
   const chipOk = (ok, yes, no) => h(`span.qd-chip.${ok ? 'qd-chip-success' : 'qd-chip-danger'}`, {}, ok ? yes : no);
@@ -454,7 +454,7 @@ registerPage('reports', (container) => {
     rows.forEach((r) => { B.forEach(([k]) => { T[k] += Number(r[k]); }); T.total += Number(r.total); });
     const ledger = rows.length ? Number(rows[0].ledger) : 0;
     const ok = Math.abs(ledger - T.total) < 0.0005;
-    const cols = [st.ag.kind === 'receivable' ? 'العميل' : 'المورد', ...B.map(([, t]) => t), 'الإجمالي'];
+    const cols = [st.ag.kind === 'receivable' ? 'الزبون' : 'المورّد', ...B.map(([, t]) => t), 'الإجمالي'];
     const table = () => h('table.qd-table.qd-rep-table', {},
       h('thead', {}, h('tr', {}, ...cols.map((t, i) => h(`th${i ? '.qd-num' : ''}${i >= 2 && i <= 4 ? '.qd-rep-hide-p' : ''}`, {}, t)))),
       h('tbody', {},

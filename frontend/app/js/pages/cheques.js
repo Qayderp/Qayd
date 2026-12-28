@@ -121,7 +121,7 @@ registerPage('cheques', (container) => {
       on: { click: () => openActionDialog(ch, act) },
     }, lbl);
     if (ch.status === 'open' || ch.status === 'returned') {
-      if (ch.kind === 'receivable') btns.push(mk('إيداع بالبنك', 'deposit'));
+      if (ch.kind === 'receivable') btns.push(mk('إيداع', 'deposit'));
     }
     if (ch.status === 'open' || ch.status === 'deposited') {
       btns.push(mk(ch.kind === 'receivable' ? 'تحصيل' : 'صرف', 'collect'));
@@ -140,20 +140,30 @@ registerPage('cheques', (container) => {
   }
 
   function buildTable(showActions) {
-    const heads = ['رقم الورقة', 'النوع', 'التحرير', 'الاستحقاق', 'الجهة / الحساب المقابل', 'المحفظة', 'المبلغ', 'الحالة'];
-    if (showActions) heads.push('الإجراءات');
-    return h('table.qd-table', {},
-      h('thead', {}, h('tr', {}, ...heads.map((t) => h('th', {}, t)))),
+    const heads = [
+      ['رقم الورقة', false],
+      ['النوع', false],
+      ['التحرير', false],
+      ['الاستحقاق', false],
+      ['الجهة / الحساب المقابل', false],
+      ['المحفظة', false],
+      ['المبلغ', true],
+      ['الحالة', false],
+    ];
+    if (showActions) heads.push(['الإجراءات', false]);
+    const curAr = (c) => (c === 'LYD' ? 'د.ل' : (c || ''));
+    return h('table.qd-table.qd-table-compact', {},
+      h('thead', {}, h('tr', {}, ...heads.map(([t, isNum]) => h(isNum ? 'th.qd-num' : 'th', {}, t)))),
       h('tbody', {}, ...(rows.length ? rows.map((r) => h('tr', {},
         h('td', { dir: 'ltr' }, h('b', {}, r.cheque_no)),
-        h('td', {}, KIND_LBL[r.kind] || r.kind),
+        h('td.qd-nowrap', {}, KIND_LBL[r.kind] || r.kind),
         h('td', { dir: 'ltr' }, day(r.issue_date)),
         h('td', { dir: 'ltr' }, day(r.due_date)),
         h('td', {}, h('div', {}, r.party_name || `${r.counter_code} — ${r.counter_name}`), r.description ? h('small.qd-muted', {}, r.description) : null),
-        h('td', {}, PORT_LBL[r.portfolio] || r.portfolio),
-        h('td', { dir: 'ltr' }, `${money(r.amount)} ${r.currency}`),
-        h('td', {}, statusChip(r.status)),
-        showActions ? h('td', {}, actionButtons(r)) : null,
+        h('td.qd-nowrap', {}, PORT_LBL[r.portfolio] || r.portfolio),
+        h('td.qd-num', {}, `${money(r.amount)} ${curAr(r.currency)}`),
+        h('td.qd-nowrap', {}, statusChip(r.status)),
+        showActions ? h('td.qd-nowrap', {}, actionButtons(r)) : null,
       )) : [h('tr', {}, h('td', { colspan: heads.length }, h('p.qd-muted', {}, 'لا توجد أوراق مالية مطابقة للتصفية الحالية.')))])),
     );
   }
@@ -212,7 +222,7 @@ registerPage('cheques', (container) => {
       } } },
         h('h2', {}, 'إضافة ورقة مالية / توليد سلسلة شيكات'),
         field('الفرع', sel('branch', branchOptions(f.branch))),
-        field('نوع الورقة', sel('kind', [['receivable', 'ورقة قبض (من عميل)'], ['payable', 'ورقة دفع (لمورد)']])),
+        field('نوع الورقة', sel('kind', [['receivable', 'ورقة قبض (من زبون)'], ['payable', 'ورقة دفع (لمورد)']])),
         field('رقم الورقة / بداية التسلسل', inp('cheque_no', { placeholder: 'مثلاً: CHQ-1001', dir: 'ltr', required: true })),
         field('الشرح', inp('description', { placeholder: 'مثلاً: دفعة فاتورة مبيعات' })),
         field('الحساب المقابل', sel('counter_account', accountOptions(lk.accounts, f.counter_account))),
@@ -295,8 +305,8 @@ registerPage('cheques', (container) => {
       const head = h('div.qd-inv-head', {},
         h('h1', {}, 'الأوراق المالية والشيكات'),
         canWrite ? h('button.qd-btn-primary', { type: 'button', on: { click: openCreateDialog } }, '+ ورقة مالية / سلسلة شيكات') : null,
-        h('button.qd-btn-secondary', { type: 'button', on: { click: exportCurrentCsv } }, 'تصدير CSV'),
-        h('button.qd-btn-secondary', { type: 'button', on: { click: () => printReport({ title: 'الأوراق المالية والشيكات', period: `حتى ${today()}`, scope: 'الشركة', table: buildTable(false), wide: true }) } }, 'طباعة A4'),
+        h('button.qd-btn-secondary', { type: 'button', on: { click: exportCurrentCsv } }, 'تصدير إكسل'),
+        h('button.qd-btn-secondary', { type: 'button', on: { click: () => printReport({ title: 'الأوراق المالية والشيكات', period: `حتى ${today()}`, scope: 'الشركة', table: buildTable(false), wide: true }) } }, 'طباعة'),
       );
       const tabs = filterChips([
         ['register', 'سجل الشيكات والإجراءات المباشرة'],
