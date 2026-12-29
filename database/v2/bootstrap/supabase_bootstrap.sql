@@ -12,8 +12,10 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
       EXECUTE format('CREATE ROLE %I', r);
     END IF;
+    -- لا نمرّر NOSUPERUSER / NOREPLICATION / NOBYPASSRLS لأن PostgreSQL 16 يمنع تعديلها
+    -- من غير SUPERUSER (وهي افتراضياً معطّلة عند الإنشاء بدور postgres المقيّد في Supabase).
     EXECUTE format(
-      'ALTER ROLE %I NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOLOGIN NOINHERIT',
+      'ALTER ROLE %I NOCREATEDB NOCREATEROLE NOLOGIN NOINHERIT',
       r
     );
   END LOOP;
@@ -24,12 +26,20 @@ ALTER ROLE qayd_app      LOGIN CONNECTION LIMIT 30;
 ALTER ROLE qayd_worker   LOGIN CONNECTION LIMIT 10;
 ALTER ROLE qayd_backup   LOGIN CONNECTION LIMIT 4;
 
--- منح أدوار البناء لـ qayd_migrator (للتنفيذ عبر SET LOCAL ROLE داخل الترحيلات 0001..0142)
+-- منح أدوار البناء لـ qayd_migrator (للتنفيذ عبر SET LOCAL ROLE داخل الترحيلات 0001..0143)
 GRANT qayd_owner   TO qayd_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
 GRANT qayd_context TO qayd_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
 GRANT qayd_auth    TO qayd_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
 GRANT qayd_authz   TO qayd_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
 GRANT qayd_ops     TO qayd_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
+
+-- تمكين الدور المنفِّذ (postgres في Supabase، الذي يملك BYPASSRLS) من قراءة مخططات qayd_owner أثناء pg_dump
+DO $$
+BEGIN
+  IF current_user <> 'qayd_owner' THEN
+    EXECUTE format('GRANT qayd_owner TO %I WITH INHERIT TRUE, SET TRUE', current_user);
+  END IF;
+END $$;
 
 -- حدود أمان زمنية غير متطلبة لـ SUPERUSER
 ALTER ROLE qayd_app SET lock_timeout = '2s';

@@ -79,18 +79,21 @@ async function migrateUp() {
       applied.push(m.file);
     }
 
-    // تأكيد عزل أدوار Supabase الافتراضية عن مخططات قيد بعد الترحيل
+    // تأكيد عزل أدوار Supabase الافتراضية عن مخططات قيد بصلاحية المالك qayd_owner
     await client.query(`
+      BEGIN;
+      SET LOCAL ROLE qayd_owner;
       DO $$
       DECLARE r text;
       BEGIN
         FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
           IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
-            EXECUTE format('REVOKE ALL ON SCHEMA app, app_private, app_migrations, ext FROM %I', r);
+            EXECUTE format('REVOKE ALL ON SCHEMA app, app_private, app_migrations FROM %I', r);
           END IF;
         END LOOP;
       END $$;
-    `).catch(() => {});
+      COMMIT;
+    `);
   } finally {
     await client.end();
   }

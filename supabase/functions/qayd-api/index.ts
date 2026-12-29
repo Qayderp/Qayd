@@ -2,13 +2,23 @@
 // يُحافظ على توافق Argon2id بنسبة 100% مع خادم Node 24 عبر @noble/hashes/argon2 (RFC 9106).
 import pg from 'pg';
 import { argon2id } from '@noble/hashes/argon2';
-import { loadConfig } from '../../../server/v2/config.js';
-import { createFetchAdapter } from '../../../server/v2/http/fetch-adapter.js';
-import { Worker } from '../../../server/v2/worker/worker.js';
+import { loadConfig } from '@qayd/v2/config.js';
+import { createFetchAdapter } from '@qayd/v2/http/fetch-adapter.js';
+import { Worker } from '@qayd/v2/worker/worker.js';
+
+interface Argon2Params {
+  message: Uint8Array | string;
+  nonce: Uint8Array;
+  memory: number;
+  passes: number;
+  parallelism: number;
+  tagLength?: number;
+  secret?: Uint8Array;
+}
 
 const env = Deno.env.toObject();
 
-const nobleArgon2Impl = ({ message, nonce, memory, passes, parallelism, tagLength, secret }) => {
+const nobleArgon2Impl = ({ message, nonce, memory, passes, parallelism, tagLength, secret }: Argon2Params): Uint8Array => {
   const msg = message instanceof Uint8Array ? message : new TextEncoder().encode(String(message));
   const salt = nonce instanceof Uint8Array ? nonce : new Uint8Array(nonce);
   const key = secret ? (secret instanceof Uint8Array ? secret : new Uint8Array(secret)) : undefined;
@@ -27,7 +37,7 @@ const pool = new pg.Pool({
   connectionTimeoutMillis: 10000,
   idleTimeoutMillis: 20000,
 });
-pool.on('error', (err) => log({ level: 'error', event: 'pool', code: err?.code }));
+pool.on('error', (err: Error & { code?: string }) => log({ level: 'error', event: 'pool', code: err?.code }));
 
 const workerPool = env.SUPABASE_DB_WORKER_URL
   ? new pg.Pool({
@@ -38,7 +48,9 @@ const workerPool = env.SUPABASE_DB_WORKER_URL
     idleTimeoutMillis: 20000,
   })
   : null;
-if (workerPool) workerPool.on('error', (err) => log({ level: 'error', event: 'worker_pool', code: err?.code }));
+if (workerPool) {
+  workerPool.on('error', (err: Error & { code?: string }) => log({ level: 'error', event: 'worker_pool', code: err?.code }));
+}
 
 // Supabase Edge Functions تحجب منافذ SMTP 25/587 — نستخدم Resend HTTP API عند ضبط RESEND_API_KEY
 const mailer = {

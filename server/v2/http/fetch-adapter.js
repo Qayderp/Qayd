@@ -1,13 +1,40 @@
 // محوّل Fetch API (Request/Response) لتشغيل router.js على Supabase Edge Functions (Deno) أو أي بيئة Fetch قياسية.
+import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { createHandler } from './router.js';
+
+const MAX_ADAPTER_BODY = 6 * 1024 * 1024; // 6 MiB — مطابق لأعلى حد مسموح (/ai/ask) لمنع استنزاف ذاكرة Edge Function
 
 function timingSafeMatch(actual, expected) {
   if (!actual || !expected) return false;
   const a = Buffer.from(String(actual), 'utf8');
   const b = Buffer.from(String(expected), 'utf8');
   return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+async function readBoundedBody(request, maxBytes) {
+  const cl = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(cl) && cl > maxBytes) return null;
+  if (!request.body) return Buffer.alloc(0);
+  const reader = request.body.getReader();
+  const parts = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      parts.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(parts, total);
 }
 
 /**
@@ -79,9 +106,17 @@ export function createFetchAdapter({ pool, config, worker = null, log = () => {}
     const headersObj = {};
     request.headers.forEach((v, k) => { headersObj[k.toLowerCase()] = v; });
 
-    const bodyBuf = (request.method === 'GET' || request.method === 'HEAD')
-      ? Buffer.alloc(0)
-      : Buffer.from(await request.arrayBuffer());
+    let bodyBuf = Buffer.alloc(0);
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      const bounded = await readBoundedBody(request, MAX_ADAPTER_BODY);
+      if (bounded === null) {
+        return new Response(JSON.stringify({ error: 'BODY_TOO_LARGE', message: 'حجم الطلب يتجاوز الحد المسموح.' }), {
+          status: 413,
+          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+        });
+      }
+      bodyBuf = bounded;
+    }
 
     const req = {
       method: request.method,

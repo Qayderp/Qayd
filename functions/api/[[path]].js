@@ -1,6 +1,7 @@
 // Cloudflare Pages Function Proxy (مجاني 100% وبدون بطاقة دفع).
-// يمرّر كل طلبات /api/v2/* على نفس نطاق الواجهة (Same-Origin) إلى Supabase Edge Function
-// فتعمل كوكيز __Host-qayd (HttpOnly; Secure; SameSite=Lax) وحماية CSRF بدون أي تنازل أمني.
+// يوضع في جذر المستودع (/functions/api/[[path]].js) ليكتشفه Cloudflare Pages تلقائياً
+// مع Build output directory = frontend/app، ويمرّر كل طلبات /api/v2/* على نفس النطاق (Same-Origin)
+// إلى Supabase Edge Function فتعمل كوكيز __Host-qayd (HttpOnly; Secure; SameSite=Lax) وحماية CSRF بالكامل.
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -18,6 +19,7 @@ export async function onRequest(context) {
   const headers = new Headers();
   const forwardList = [
     'accept',
+    'content-length',
     'content-type',
     'cookie',
     'if-none-match',

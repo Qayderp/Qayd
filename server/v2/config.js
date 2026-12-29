@@ -1,4 +1,5 @@
 // إعداد v2 من البيئة فقط. سر ناقص أو قصير ⇒ لا إقلاع (R3-02 §12).
+import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
 import path from 'node:path';
 
@@ -34,6 +35,10 @@ function loadSupabaseStorage(env) {
   return { url, serviceKey, bucket };
 }
 
+/**
+ * @param {Record<string, string | undefined>} env
+ * @param {{ argon2Impl?: ((params: { message: Uint8Array | string, nonce: Uint8Array, memory: number, passes: number, parallelism: number, tagLength?: number, secret?: Uint8Array }) => Uint8Array | Promise<Uint8Array>) | null }} [opts]
+ */
 export function loadConfig(env, { argon2Impl = null } = {}) {
   if (!argon2Impl && typeof crypto.argon2 !== 'function') {
     throw new Error('CONFIG_RUNTIME: Node with crypto.argon2 is required');

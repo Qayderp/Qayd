@@ -46,7 +46,6 @@ jobs:
           pg_dump "$DB_URL" \
             --format=custom \
             --compress=9 \
-            --no-owner \
             --schema=app \
             --schema=app_private \
             --schema=app_migrations \

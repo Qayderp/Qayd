@@ -412,6 +412,17 @@ export function createHandler({ pool, config, log = () => {} }) {
       handleStatic(req, res, url.pathname, crypto.randomUUID(), { https: config.origin.startsWith('https://') });
       return;
     }
+    if (req.method === 'GET' && url.pathname === '/api/v2/health') {
+      try {
+        await pool.query('SELECT 1');
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: true, db: 'up', at: new Date().toISOString() }));
+      } catch {
+        res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: false, db: 'down' }));
+      }
+      return;
+    }
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/api/v2/media/products/')) {
       await handleProductMedia(req, res, url.pathname, crypto.randomUUID(), { pool, service, config });
       return;

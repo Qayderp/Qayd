@@ -1,8 +1,10 @@
 // Argon2id + pepper، بحد تزامن وطابور (R3-02 §6).
+import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { DEFAULT_BLOCKLIST } from './blocklist-data.js';
 import { keyed } from './tokens.js';
 
 const nativeArgon2 = typeof crypto.argon2 === 'function' ? promisify(crypto.argon2) : null;
@@ -13,7 +15,7 @@ try {
   BLOCKLIST = new Set(fs.readFileSync(fileURLToPath(new URL('./blocklist.txt', import.meta.url)), 'utf8')
     .split(/\r?\n/).map((x) => x.trim().toLowerCase()).filter((x) => x && !x.startsWith('#')));
 } catch {
-  BLOCKLIST = new Set(['password', '123456789012', 'qwertyuiop12', 'admin1234567', 'qayd12345678']);
+  BLOCKLIST = new Set(DEFAULT_BLOCKLIST);
 }
 
 export class BusyError extends Error {
