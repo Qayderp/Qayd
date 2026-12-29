@@ -74,7 +74,7 @@ registerPage('admin-company', async (container) => {
                 });
                 if (!res.ok) throw new Error('BACKUP_FAILED');
                 const data = await res.json();
-                const payload = data?.item ?? data;
+                const payload = data?.items?.[0] ?? data?.item ?? data;
                 const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');

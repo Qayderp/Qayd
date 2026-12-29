@@ -29,10 +29,15 @@ const config = loadConfig(env, { argon2Impl: nobleArgon2Impl });
 const log = (entry: Record<string, unknown>) => console.log(JSON.stringify({ at: new Date().toISOString(), ...entry }));
 
 if (!env.SUPABASE_DB_APP_URL) throw new Error('CONFIG_MISSING: SUPABASE_DB_APP_URL');
+if (!env.QAYD_PROXY_SECRET) throw new Error('CONFIG_MISSING: QAYD_PROXY_SECRET');
+
+const sslConfig = env.SUPABASE_DB_CA_CERT
+  ? { ca: env.SUPABASE_DB_CA_CERT, rejectUnauthorized: true }
+  : { rejectUnauthorized: false };
 
 const pool = new pg.Pool({
   connectionString: env.SUPABASE_DB_APP_URL,
-  ssl: { rejectUnauthorized: false },
+  ssl: sslConfig,
   max: 6,
   connectionTimeoutMillis: 10000,
   idleTimeoutMillis: 20000,
@@ -42,7 +47,7 @@ pool.on('error', (err: Error & { code?: string }) => log({ level: 'error', event
 const workerPool = env.SUPABASE_DB_WORKER_URL
   ? new pg.Pool({
     connectionString: env.SUPABASE_DB_WORKER_URL,
-    ssl: { rejectUnauthorized: false },
+    ssl: sslConfig,
     max: 2,
     connectionTimeoutMillis: 10000,
     idleTimeoutMillis: 20000,

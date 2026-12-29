@@ -117,8 +117,9 @@ psql -U postgres -d qayd_v2 -f database/v2/bootstrap/supabase_bootstrap.sql
 # 2. استعادة المخططات والبيانات (بدون --no-owner للحفاظ على ملكية qayd_owner)
 pg_restore -U postgres -d qayd_v2 qayd-backup.dump
 
-# 3. تهيئة مفاتيح السياق وتنظيف الجلسات بعد الاستعادة
+# 3. تهيئة مفاتيح السياق (app_secret) وتنظيف الجلسات بعد الاستعادة
 node database/v2/migrate.mjs post-restore
+node database/v2/migrate.mjs ensure-key
 ```
 
 ### 3) إذا رغبت في النقل بطريقة `--data-only` إلى قاعدة VPS مُرحَّلة مسبقاً:
@@ -130,7 +131,7 @@ pg_dump "$SUPABASE_BACKUP_DB_URL" --schema=app --data-only --disable-triggers --
 # الاستيراد على VPS بعد bootstrap + migrate
 psql -U postgres -d qayd_v2 -v ON_ERROR_STOP=1 <<'SQL'
 SET session_replication_role = 'replica';
-DO $
+DO $$
 DECLARE r record;
 BEGIN
   FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'app' LOOP

@@ -19,7 +19,9 @@ function requireMigratorUrl() {
 async function connectSupabase() {
   const client = new pg.Client({
     connectionString: requireMigratorUrl(),
-    ssl: process.env.PGSSLMODE === 'disable' ? false : { rejectUnauthorized: false },
+    ssl: process.env.PGSSLMODE === 'disable'
+      ? false
+      : (process.env.SUPABASE_DB_CA_CERT ? { ca: process.env.SUPABASE_DB_CA_CERT, rejectUnauthorized: true } : { rejectUnauthorized: false }),
     connectionTimeoutMillis: 15000,
   });
   await client.connect();

@@ -26,18 +26,27 @@ ALTER ROLE qayd_app      LOGIN CONNECTION LIMIT 30;
 ALTER ROLE qayd_worker   LOGIN CONNECTION LIMIT 10;
 ALTER ROLE qayd_backup   LOGIN CONNECTION LIMIT 4;
 
--- منح أدوار البناء لـ qayd_migrator (للتنفيذ عبر SET LOCAL ROLE داخل الترحيلات 0001..0143)
-GRANT qayd_owner   TO qayd_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
-GRANT qayd_context TO qayd_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
-GRANT qayd_auth    TO qayd_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
-GRANT qayd_authz   TO qayd_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
-GRANT qayd_ops     TO qayd_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
-
--- تمكين الدور المنفِّذ (postgres في Supabase، الذي يملك BYPASSRLS) من قراءة مخططات qayd_owner أثناء pg_dump
+-- منح أدوار البناء لـ qayd_migrator (متوافق مع PostgreSQL 15 و16 و17)
 DO $$
+DECLARE
+  r text;
+  is_pg16 boolean := current_setting('server_version_num')::int >= 160000;
 BEGIN
+  FOREACH r IN ARRAY ARRAY['qayd_owner','qayd_context','qayd_auth','qayd_authz','qayd_ops'] LOOP
+    IF is_pg16 THEN
+      EXECUTE format('GRANT %I TO qayd_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE', r);
+    ELSE
+      EXECUTE format('GRANT %I TO qayd_migrator', r);
+    END IF;
+  END LOOP;
+
+  -- تمكين الدور المنفِّذ (postgres في Supabase، الذي يملك BYPASSRLS) من قراءة مخططات qayd_owner أثناء pg_dump
   IF current_user <> 'qayd_owner' THEN
-    EXECUTE format('GRANT qayd_owner TO %I WITH INHERIT TRUE, SET TRUE', current_user);
+    IF is_pg16 THEN
+      EXECUTE format('GRANT qayd_owner TO %I WITH INHERIT TRUE, SET TRUE', current_user);
+    ELSE
+      EXECUTE format('GRANT qayd_owner TO %I', current_user);
+    END IF;
   END IF;
 END $$;
 

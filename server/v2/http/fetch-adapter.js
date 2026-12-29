@@ -4,7 +4,13 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { createHandler } from './router.js';
 
-const MAX_ADAPTER_BODY = 6 * 1024 * 1024; // 6 MiB — مطابق لأعلى حد مسموح (/ai/ask) لمنع استنزاف ذاكرة Edge Function
+const MAX_ADAPTER_BODY = 6 * 1024 * 1024;
+
+function toChunkBuffer(chunk) {
+  if (Buffer.isBuffer(chunk)) return chunk;
+  if (ArrayBuffer.isView(chunk)) return Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+  return Buffer.from(String(chunk));
+} // 6 MiB — مطابق لأعلى حد مسموح (/ai/ask) لمنع استنزاف ذاكرة Edge Function
 
 function timingSafeMatch(actual, expected) {
   if (!actual || !expected) return false;
@@ -150,14 +156,14 @@ export function createFetchAdapter({ pool, config, worker = null, log = () => {}
 
       res.write = (chunk) => {
         if (chunk !== undefined && chunk !== null) {
-          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+          chunks.push(toChunkBuffer(chunk));
         }
         return true;
       };
 
       res.end = (chunk) => {
         if (chunk !== undefined && chunk !== null) {
-          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+          chunks.push(toChunkBuffer(chunk));
         }
         res.writableEnded = true;
         const body = statusCode === 204 || statusCode === 304 ? null : Buffer.concat(chunks);

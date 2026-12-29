@@ -27,11 +27,16 @@ jobs:
             "${{ secrets.QAYD_EDGE_URL }}/api/v2/internal/worker-tick"
           echo ""
 
-      - name: 3. Install PostgreSQL 16 Client
+      - name: 3. Install PostgreSQL 17 Client (compatible with PG 16 & PG 17)
         if: ${{ secrets.SUPABASE_BACKUP_DB_URL != '' && secrets.QAYD_BACKUP_PASSPHRASE != '' }}
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client-16 openssl
+          sudo apt-get install -y -qq curl ca-certificates gnupg openssl
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
 
       - name: 4. Dump & Encrypt Full PostgreSQL Backup (AES-256-CBC + PBKDF2)
         if: ${{ secrets.SUPABASE_BACKUP_DB_URL != '' && secrets.QAYD_BACKUP_PASSPHRASE != '' }}
