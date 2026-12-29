@@ -5,6 +5,7 @@ export const MEMBERSHIP = 'membership';
 // permissions: أي واحد يكفي. scope: ما يُدخله الاستعلام.
 export const COMPANY_READS = {
   '/api/v2/companies/{id}': { permissions: [MEMBERSHIP], scope: 'company', fn: 'app.read_company', page: 1 },
+  '/api/v2/companies/{id}/backup': { permissions: ['company.export'], scope: 'company', fn: 'app.export_company_backup', page: 1 },
   '/api/v2/companies/{id}/my-permissions': { permissions: [MEMBERSHIP], scope: 'company', fn: 'app.read_my_permissions', page: 1 },
   // إعدادات الترقيم (R6-1 T7): عروض المستويات وأنواع المستندات، عرض فقط لكل عضو.
   '/api/v2/companies/{id}/numbering': { permissions: [MEMBERSHIP], scope: 'company', fn: 'app.list_numbering', page: 100 },

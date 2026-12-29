@@ -1,4 +1,4 @@
-// حفظ وتقديم صور الأصناف بصيغة WebP فقط — معزولة لكل شركة ومخزّنة على القرص (لا ثنائيات في PostgreSQL).
+// حفظ وتقديم صور الأصناف بصيغة WebP فقط — معزولة لكل شركة على القرص المحلي أو Supabase Storage الخاص (لا ثنائيات في PostgreSQL).
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -46,10 +46,55 @@ function resolveMediaPath(mediaDir, companyId, fileName) {
   return full;
 }
 
-async function unlinkIfPresent(mediaDir, url) {
+function storageObjectUrl(storage, companyId, fileName) {
+  return `${storage.url}/storage/v1/object/${encodeURIComponent(storage.bucket)}/products/${companyId}/${fileName}`;
+}
+
+async function storagePut(storage, companyId, fileName, buf) {
+  const res = await fetch(storageObjectUrl(storage, companyId, fileName), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${storage.serviceKey}`,
+      apikey: storage.serviceKey,
+      'Content-Type': 'image/webp',
+      'x-upsert': 'true',
+    },
+    body: buf,
+  });
+  if (!res.ok) throw new HttpError(502, 'STORAGE_WRITE_FAILED');
+}
+
+async function storageGet(storage, companyId, fileName) {
+  const res = await fetch(storageObjectUrl(storage, companyId, fileName), {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${storage.serviceKey}`,
+      apikey: storage.serviceKey,
+    },
+  });
+  if (res.status === 404 || res.status === 400) return null;
+  if (!res.ok) throw new HttpError(502, 'STORAGE_READ_FAILED');
+  return Buffer.from(await res.arrayBuffer());
+}
+
+async function storageDelete(storage, companyId, fileName) {
+  await fetch(storageObjectUrl(storage, companyId, fileName), {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${storage.serviceKey}`,
+      apikey: storage.serviceKey,
+    },
+  }).catch(() => {});
+}
+
+async function unlinkIfPresent(mediaDir, url, supabaseStorage) {
   if (!url) return;
   const m = MEDIA_URL_RE.exec(url);
   if (!m) return;
+  if (supabaseStorage) {
+    await storageDelete(supabaseStorage, m[1], m[2]);
+    return;
+  }
   const full = resolveMediaPath(mediaDir, m[1], m[2]);
   if (!full) return;
   try {
@@ -59,19 +104,22 @@ async function unlinkIfPresent(mediaDir, url) {
   }
 }
 
-export async function saveProductImage({ pool, mediaDir, token, companyId, productId, image }) {
+export async function saveProductImage({ pool, mediaDir, supabaseStorage = null, token, companyId, productId, image }) {
   const cid = String(companyId).toLowerCase();
   const pid = String(productId).toLowerCase();
   let validated = null;
   let nextUrl = null;
   let nextFile = null;
+  let nextFileName = null;
 
   if (image !== null) {
     validated = validateProductWebp(image);
-    const fileName = `${pid}-${validated.hash}.webp`;
-    nextUrl = `/api/v2/media/products/${cid}/${fileName}`;
-    nextFile = resolveMediaPath(mediaDir, cid, fileName);
-    if (!nextFile) throw new HttpError(422, 'FIELD_INVALID');
+    nextFileName = `${pid}-${validated.hash}.webp`;
+    nextUrl = `/api/v2/media/products/${cid}/${nextFileName}`;
+    if (!supabaseStorage) {
+      nextFile = resolveMediaPath(mediaDir, cid, nextFileName);
+      if (!nextFile) throw new HttpError(422, 'FIELD_INVALID');
+    }
   }
 
   const opBytes = crypto.randomBytes(16);
@@ -84,10 +132,15 @@ export async function saveProductImage({ pool, mediaDir, token, companyId, produ
   let written = false;
   let result;
   try {
-    if (validated && nextFile) {
-      await fs.mkdir(path.dirname(nextFile), { recursive: true });
-      await fs.writeFile(nextFile, validated.buf);
-      written = true;
+    if (validated && nextFileName) {
+      if (supabaseStorage) {
+        await storagePut(supabaseStorage, cid, nextFileName, validated.buf);
+        written = true;
+      } else if (nextFile) {
+        await fs.mkdir(path.dirname(nextFile), { recursive: true });
+        await fs.writeFile(nextFile, validated.buf);
+        written = true;
+      }
     }
     const out = await runCommand(
       { pool, log: () => {} },
@@ -102,14 +155,15 @@ export async function saveProductImage({ pool, mediaDir, token, companyId, produ
     );
     result = out.result;
   } catch (err) {
-    if (written && nextFile) {
-      await fs.unlink(nextFile).catch(() => {});
+    if (written) {
+      if (supabaseStorage && nextFileName) await storageDelete(supabaseStorage, cid, nextFileName);
+      else if (nextFile) await fs.unlink(nextFile).catch(() => {});
     }
     throw err;
   }
 
   if (result?.previous_image_url && result.previous_image_url !== result.image_url) {
-    await unlinkIfPresent(mediaDir, result.previous_image_url).catch(() => {});
+    await unlinkIfPresent(mediaDir, result.previous_image_url, supabaseStorage).catch(() => {});
   }
 
   return { id: result.id, image_url: result.image_url };
@@ -170,25 +224,39 @@ export async function handleProductMedia(req, res, pathname, requestId, { pool, 
     return;
   }
 
-  const full = resolveMediaPath(config.mediaDir, companyId, fileName);
-  if (!full) {
-    res.writeHead(404, { ...baseHeaders, 'Cache-Control': 'no-store' });
-    res.end();
-    return;
-  }
-
-  let buf;
-  try {
-    buf = await fs.readFile(full);
-  } catch (err) {
-    if (err?.code === 'ENOENT') {
+  let buf = null;
+  if (config.supabaseStorage) {
+    try {
+      buf = await storageGet(config.supabaseStorage, companyId, fileName);
+    } catch {
+      res.writeHead(502, { ...baseHeaders, 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
+    if (!buf) {
       res.writeHead(404, { ...baseHeaders, 'Cache-Control': 'no-store' });
       res.end();
       return;
     }
-    res.writeHead(500, { ...baseHeaders, 'Cache-Control': 'no-store' });
-    res.end();
-    return;
+  } else {
+    const full = resolveMediaPath(config.mediaDir, companyId, fileName);
+    if (!full) {
+      res.writeHead(404, { ...baseHeaders, 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
+    try {
+      buf = await fs.readFile(full);
+    } catch (err) {
+      if (err?.code === 'ENOENT') {
+        res.writeHead(404, { ...baseHeaders, 'Cache-Control': 'no-store' });
+        res.end();
+        return;
+      }
+      res.writeHead(500, { ...baseHeaders, 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
   }
 
   res.writeHead(200, {

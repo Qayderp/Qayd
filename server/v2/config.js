@@ -24,8 +24,20 @@ const integer = (name, value, fallback, min, max) => {
   return n;
 };
 
-export function loadConfig(env) {
-  if (typeof crypto.argon2 !== 'function') throw new Error('CONFIG_RUNTIME: Node with crypto.argon2 is required');
+function loadSupabaseStorage(env) {
+  const url = String(env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const serviceKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!url || !serviceKey) return null;
+  if (!/^https:\/\//i.test(url)) throw new Error('CONFIG_VALUE: SUPABASE_URL');
+  const bucket = String(env.QAYD_MEDIA_BUCKET || 'qayd-media').trim();
+  if (!/^[a-z0-9][a-z0-9_-]{1,62}$/.test(bucket)) throw new Error('CONFIG_VALUE: QAYD_MEDIA_BUCKET');
+  return { url, serviceKey, bucket };
+}
+
+export function loadConfig(env, { argon2Impl = null } = {}) {
+  if (!argon2Impl && typeof crypto.argon2 !== 'function') {
+    throw new Error('CONFIG_RUNTIME: Node with crypto.argon2 is required');
+  }
   const origin = new URL(env.QAYD_ORIGIN || 'about:blank').origin;
   if (!/^https?:\/\//.test(origin) || origin !== env.QAYD_ORIGIN) throw new Error('CONFIG_VALUE: QAYD_ORIGIN');
   const hmacKey = secret('QAYD_HMAC_KEY', env.QAYD_HMAC_KEY);
@@ -33,6 +45,8 @@ export function loadConfig(env) {
   const mfaKeys = keyring(env, 'QAYD_MFA_KEY', true);
   const hasAiKeys = Object.keys(env).some((k) => /^QAYD_AI_KEY_([1-9][0-9]{0,3})$/.test(k));
   const aiKeys = hasAiKeys ? keyring(env, 'QAYD_AI_KEY', true) : mfaKeys;
+  const proxySecret = String(env.QAYD_PROXY_SECRET || '').trim() || null;
+  const cronSecret = String(env.QAYD_CRON_SECRET || '').trim() || null;
   return {
     origin,
     hmacKey,
@@ -42,8 +56,12 @@ export function loadConfig(env) {
     trustedProxies: integer('TRUSTED_PROXY_COUNT', env.TRUSTED_PROXY_COUNT, 0, 0, 5),
     port: integer('QAYD_PORT', env.QAYD_PORT, 8090, 0, 65535),
     argon2: { memory: 19456, passes: 2, parallelism: 1 },
+    argon2Impl,
     kdfConcurrency: integer('QAYD_KDF_CONCURRENCY', env.QAYD_KDF_CONCURRENCY, 1, 1, 16),
     kdfQueue: integer('QAYD_KDF_QUEUE', env.QAYD_KDF_QUEUE, 50, 1, 1000),
     mediaDir: path.resolve(env.QAYD_MEDIA_DIR || 'data/media'),
+    supabaseStorage: loadSupabaseStorage(env),
+    proxySecret,
+    cronSecret,
   };
 }

@@ -55,6 +55,47 @@ registerPage('admin-company', async (container) => {
       h('div.qd-card', {}, icon('building-2'), h('h3', {}, 'المخازن'), h('p.qd-muted', {}, whCountEl, ' مخزن'), h('a.qd-btn', { href: '#/admin/warehouses' }, 'إدارة المخازن')),
       quickCard('file-plus', 'إعدادات الترقيم', 'بادئات وتسلسل المستندات والفواتير', '#/admin/numbering', 'فتح الترقيم'),
       quickCard('check-circle-2', 'إعدادات الفواتير', 'سياسات الترقيم والخصم وفواتير الشراء', '#/admin/invoice-settings', 'فتح الإعدادات'),
+      ...(hasAny(['company.export']) ? [h('div.qd-card', {},
+        icon('file-plus'),
+        h('h3', {}, 'النسخة الاحتياطية للشركة'),
+        h('p.qd-muted', {}, 'تنزيل نسخة احتياطية كاملة لبيانات شركتك بصيغة JSON مباشرة على جهازك (معزولة تماماً عن الشركات الأخرى).'),
+        h('button.qd-btn.qd-btn-primary', {
+          type: 'button',
+          on: {
+            click: async (ev) => {
+              const btn = ev.currentTarget;
+              const prev = btn.textContent;
+              btn.disabled = true;
+              btn.textContent = 'جارٍ تجهيز النسخة...';
+              try {
+                const res = await fetch(`/api/v2/companies/${companyId}/backup`, {
+                  credentials: 'same-origin',
+                  headers: { 'X-Qayd-Request': '1' },
+                });
+                if (!res.ok) throw new Error('BACKUP_FAILED');
+                const data = await res.json();
+                const payload = data?.item ?? data;
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                const dateStr = new Date().toISOString().slice(0, 10);
+                const safeName = String(company?.name || 'company').replace(/[^\w\u0600-\u06FF-]+/g, '_').slice(0, 40);
+                a.href = url;
+                a.download = `qayd-backup-${safeName}-${dateStr}.json`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 5000);
+                btn.textContent = 'تم تنزيل النسخة الاحتياطية';
+                setTimeout(() => { btn.textContent = prev; btn.disabled = false; }, 2500);
+              } catch {
+                btn.textContent = 'تعذّر تنزيل النسخة';
+                setTimeout(() => { btn.textContent = prev; btn.disabled = false; }, 2500);
+              }
+            },
+          },
+        }, 'تنزيل نسخة احتياطية (JSON)'),
+      )] : []),
     ),
   ));
 

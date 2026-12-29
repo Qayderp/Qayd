@@ -1,0 +1,73 @@
+// نقطة دخول قيد V2 على Supabase Edge Functions (Deno — مجاني بدون Docker وبدون بطاقة).
+// يُحافظ على توافق Argon2id بنسبة 100% مع خادم Node 24 عبر @noble/hashes/argon2 (RFC 9106).
+import pg from 'pg';
+import { argon2id } from '@noble/hashes/argon2';
+import { loadConfig } from '../../../server/v2/config.js';
+import { createFetchAdapter } from '../../../server/v2/http/fetch-adapter.js';
+import { Worker } from '../../../server/v2/worker/worker.js';
+
+const env = Deno.env.toObject();
+
+const nobleArgon2Impl = ({ message, nonce, memory, passes, parallelism, tagLength, secret }) => {
+  const msg = message instanceof Uint8Array ? message : new TextEncoder().encode(String(message));
+  const salt = nonce instanceof Uint8Array ? nonce : new Uint8Array(nonce);
+  const key = secret ? (secret instanceof Uint8Array ? secret : new Uint8Array(secret)) : undefined;
+  return argon2id(msg, salt, { m: memory, t: passes, p: parallelism, dkLen: tagLength || 32, personalization: undefined, key });
+};
+
+const config = loadConfig(env, { argon2Impl: nobleArgon2Impl });
+const log = (entry: Record<string, unknown>) => console.log(JSON.stringify({ at: new Date().toISOString(), ...entry }));
+
+if (!env.SUPABASE_DB_APP_URL) throw new Error('CONFIG_MISSING: SUPABASE_DB_APP_URL');
+
+const pool = new pg.Pool({
+  connectionString: env.SUPABASE_DB_APP_URL,
+  ssl: { rejectUnauthorized: false },
+  max: 6,
+  connectionTimeoutMillis: 10000,
+  idleTimeoutMillis: 20000,
+});
+pool.on('error', (err) => log({ level: 'error', event: 'pool', code: err?.code }));
+
+const workerPool = env.SUPABASE_DB_WORKER_URL
+  ? new pg.Pool({
+    connectionString: env.SUPABASE_DB_WORKER_URL,
+    ssl: { rejectUnauthorized: false },
+    max: 2,
+    connectionTimeoutMillis: 10000,
+    idleTimeoutMillis: 20000,
+  })
+  : null;
+if (workerPool) workerPool.on('error', (err) => log({ level: 'error', event: 'worker_pool', code: err?.code }));
+
+// Supabase Edge Functions تحجب منافذ SMTP 25/587 — نستخدم Resend HTTP API عند ضبط RESEND_API_KEY
+const mailer = {
+  async send(msg: { to: string; subject: string; text?: string; html?: string }) {
+    const apiKey = env.RESEND_API_KEY;
+    const from = env.QAYD_MAIL_FROM || 'Qayd <no-reply@qayd.local>';
+    if (!apiKey) {
+      log({ level: 'info', event: 'mail_skipped_no_provider', to_domain: String(msg.to || '').split('@')[1] || '' });
+      return;
+    }
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to: [msg.to], subject: msg.subject, text: msg.text, html: msg.html }),
+    });
+    if (!res.ok) throw new Error(`MAIL_HTTP_${res.status}`);
+  },
+};
+
+const worker = workerPool
+  ? new Worker({
+    pool: workerPool,
+    origin: config.origin,
+    mailer,
+    log,
+    fxFeed: { apiKey: env.DINARIX_API_KEY },
+  })
+  : null;
+
+const { handleRequest } = createFetchAdapter({ pool, config, worker, log });
+
+Deno.serve((request: Request) => handleRequest(request));

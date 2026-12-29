@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "pg": "npm:pg@8.23.1",
+    "@noble/hashes/argon2": "npm:@noble/hashes@1.7.1/argon2"
+  }
+}

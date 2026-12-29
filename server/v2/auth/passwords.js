@@ -5,10 +5,16 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { keyed } from './tokens.js';
 
-const argon2 = promisify(crypto.argon2);
+const nativeArgon2 = typeof crypto.argon2 === 'function' ? promisify(crypto.argon2) : null;
 const scrypt = promisify(crypto.scrypt);
-const BLOCKLIST = new Set(fs.readFileSync(fileURLToPath(new URL('./blocklist.txt', import.meta.url)), 'utf8')
-  .split(/\r?\n/).map((x) => x.trim().toLowerCase()).filter((x) => x && !x.startsWith('#')));
+
+let BLOCKLIST;
+try {
+  BLOCKLIST = new Set(fs.readFileSync(fileURLToPath(new URL('./blocklist.txt', import.meta.url)), 'utf8')
+    .split(/\r?\n/).map((x) => x.trim().toLowerCase()).filter((x) => x && !x.startsWith('#')));
+} catch {
+  BLOCKLIST = new Set(['password', '123456789012', 'qwertyuiop12', 'admin1234567', 'qayd12345678']);
+}
 
 export class BusyError extends Error {
   constructor() { super('busy'); this.code = 'BUSY'; }
@@ -64,10 +70,15 @@ export class PasswordHasher {
     }
   }
 
-  #argon(message, { salt, memory, passes, parallelism, kid }) {
+  async #argon(message, { salt, memory, passes, parallelism, kid }) {
     const pepper = this.config.peppers.keys.get(kid);
     if (!pepper) throw new Error(`PEPPER_MISSING: ${kid}`);
-    return argon2('argon2id', { message, nonce: salt, memory, passes, parallelism, tagLength: 32, secret: pepper });
+    if (typeof this.config.argon2Impl === 'function') {
+      const out = await this.config.argon2Impl({ message, nonce: salt, memory, passes, parallelism, tagLength: 32, secret: pepper });
+      return Buffer.isBuffer(out) ? out : Buffer.from(out);
+    }
+    if (!nativeArgon2) throw new Error('CONFIG_RUNTIME: argon2 implementation missing');
+    return nativeArgon2('argon2id', { message, nonce: salt, memory, passes, parallelism, tagLength: 32, secret: pepper });
   }
 
   get defaults() {

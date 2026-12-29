@@ -176,6 +176,7 @@ export const ROUTES = [
     body: await saveProductImage({
       pool: s.pool,
       mediaDir: x.config.mediaDir,
+      supabaseStorage: x.config.supabaseStorage,
       token: x.session,
       companyId: x.params.id,
       productId: x.params.product,
