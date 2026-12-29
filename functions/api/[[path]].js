@@ -35,8 +35,7 @@ export async function onRequest(context) {
   const clientIp = request.headers.get('cf-connecting-ip');
   if (clientIp) {
     headers.set('cf-connecting-ip', clientIp);
-    const prevXff = request.headers.get('x-forwarded-for');
-    headers.set('x-forwarded-for', prevXff ? `${prevXff}, ${clientIp}` : clientIp);
+    headers.set('x-forwarded-for', clientIp);
   }
 
   // مفتاح سري يمنع تجاوز البروكسي والاتصال المباشر برابط Supabase Edge Function
@@ -62,6 +61,7 @@ export async function onRequest(context) {
   const upstream = await fetch(targetUrl, init);
   const outHeaders = new Headers(upstream.headers);
   outHeaders.delete('content-encoding');
+  outHeaders.delete('content-length');
   outHeaders.delete('transfer-encoding');
 
   return new Response(upstream.body, {

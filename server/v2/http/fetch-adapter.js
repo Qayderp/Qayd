@@ -166,7 +166,7 @@ export function createFetchAdapter({ pool, config, worker = null, log = () => {}
           chunks.push(toChunkBuffer(chunk));
         }
         res.writableEnded = true;
-        const body = statusCode === 204 || statusCode === 304 ? null : Buffer.concat(chunks);
+        const body = request.method === 'HEAD' || statusCode === 204 || statusCode === 304 ? null : Buffer.concat(chunks);
         if (service?.background?.size > 0 && typeof globalThis.EdgeRuntime?.waitUntil === 'function') {
           globalThis.EdgeRuntime.waitUntil(Promise.allSettled([...service.background]));
         }

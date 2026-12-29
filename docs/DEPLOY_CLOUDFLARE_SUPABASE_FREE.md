@@ -111,7 +111,7 @@ openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
 # 1. تهيئة الأدوار والقاعدة على VPS بصلاحية postgres الخارقة
 psql -U postgres -f database/v2/bootstrap/01_roles.sql
 createdb -U postgres qayd_v2
-psql -U postgres -d qayd_v2 -c "CREATE SCHEMA IF NOT EXISTS extensions; CREATE EXTENSION IF NOT EXISTS pgcrypto SCHEMA extensions; CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA extensions;"
+psql -U postgres -d qayd_v2 -c "CREATE SCHEMA IF NOT EXISTS extensions; GRANT USAGE ON SCHEMA extensions TO PUBLIC; CREATE EXTENSION IF NOT EXISTS pgcrypto SCHEMA extensions; CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA extensions;"
 psql -U postgres -d qayd_v2 -f database/v2/bootstrap/supabase_bootstrap.sql
 
 # 2. استعادة المخططات والبيانات (بدون --no-owner للحفاظ على ملكية qayd_owner)

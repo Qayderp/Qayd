@@ -81,6 +81,7 @@ BEGIN
   IF v_pgcrypto_ns IS NULL THEN
     CREATE EXTENSION IF NOT EXISTS pgcrypto SCHEMA ext;
   ELSIF v_pgcrypto_ns <> 'ext' THEN
+    EXECUTE format('GRANT USAGE ON SCHEMA %I TO qayd_context, qayd_owner', v_pgcrypto_ns);
     EXECUTE format(
       'CREATE OR REPLACE FUNCTION ext.hmac(bytea, bytea, text) RETURNS bytea LANGUAGE sql IMMUTABLE STRICT AS $f$ SELECT %I.hmac($1, $2, $3) $f$',
       v_pgcrypto_ns
@@ -106,7 +107,7 @@ END $$;
 REVOKE ALL ON SCHEMA ext FROM PUBLIC;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA ext FROM PUBLIC;
 GRANT USAGE ON SCHEMA ext TO qayd_context, qayd_owner;
-GRANT EXECUTE ON FUNCTION ext.hmac(bytea, bytea, text), ext.gen_random_bytes(integer) TO qayd_context;
+GRANT EXECUTE ON FUNCTION ext.hmac(bytea, bytea, text), ext.gen_random_bytes(integer), ext.digest(bytea, text) TO qayd_context;
 
 -- عزل أدوار Supabase العامة (anon / authenticated) عن مخططات قيد تماماً
 DO $$
