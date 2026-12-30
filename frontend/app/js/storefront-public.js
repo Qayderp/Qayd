@@ -64,6 +64,7 @@ const state = {
   bundle: null,
   q: '',
   categoryId: 'all',
+  brandId: 'all',
   sort: 'featured',
   cart: [],
   promo: null,
@@ -595,12 +596,33 @@ function openCartDrawer() {
 }
 
 function renderStore() {
-  const { store, categories = [], products = [] } = state.bundle;
+  const { store, categories = [], brands = [], products = [] } = state.bundle;
   const cur = store.currency_label || 'د.ل';
   const th = store.theme || {};
 
   const gridEl = el('section', { class: 'st-grid', id: 'catalog' });
   const pillsWrap = el('div', { class: 'st-pills' });
+  const subPillsWrap = el('div', { class: 'st-subpills' });
+
+  const catById = new Map(categories.map((c) => [String(c.id), c]));
+  const childrenByParent = new Map();
+  categories.forEach((c) => {
+    const pid = c.parent_id ? String(c.parent_id) : 'root';
+    if (!childrenByParent.has(pid)) childrenByParent.set(pid, []);
+    childrenByParent.get(pid).push(c);
+  });
+  function descendantIds(catId) {
+    const out = new Set([String(catId)]);
+    const stack = [String(catId)];
+    while (stack.length) {
+      const curId = stack.pop();
+      for (const ch of (childrenByParent.get(curId) || [])) {
+        const cid = String(ch.id);
+        if (!out.has(cid)) { out.add(cid); stack.push(cid); }
+      }
+    }
+    return out;
+  }
 
   const showStock = th.showStock !== false;
   const showWishlist = th.showWishlist !== false;
@@ -618,7 +640,11 @@ function renderStore() {
   function filteredProducts() {
     let list = products.slice();
     if (state.onlyWishlist) list = list.filter((p) => state.wishlist.includes(String(p.id)));
-    if (state.categoryId !== 'all') list = list.filter((p) => String(p.category_id) === String(state.categoryId));
+    if (state.categoryId !== 'all') {
+      const allowed = descendantIds(state.categoryId);
+      list = list.filter((p) => allowed.has(String(p.category_id)));
+    }
+    if (state.brandId !== 'all') list = list.filter((p) => String(p.brand_id) === String(state.brandId));
     const q = state.q.trim().toLowerCase();
     if (q) list = list.filter((p) => `${p.name} ${p.code || ''} ${p.brand_name || ''} ${p.category_name || ''}`.toLowerCase().includes(q));
     if (state.sort === 'price_asc') list.sort((a, b) => Number(a.price) - Number(b.price));
@@ -627,10 +653,21 @@ function renderStore() {
   }
 
   function paintPills() {
-    const allCats = [{ id: 'all', name: `الكل (${products.length})` }, ...categories];
+    const topCats = categories.filter((c) => !c.parent_id || !catById.has(String(c.parent_id)));
+    const allCats = [{ id: 'all', name: `الكل (${products.length})` }, ...topCats];
+
+    let activeTopId = state.categoryId;
+    if (activeTopId !== 'all' && catById.has(String(activeTopId))) {
+      let curC = catById.get(String(activeTopId));
+      while (curC && curC.parent_id && catById.has(String(curC.parent_id))) {
+        curC = catById.get(String(curC.parent_id));
+      }
+      if (curC) activeTopId = curC.id;
+    }
+
     const btns = allCats.map((c) => el('button', {
       type: 'button',
-      class: `st-pill${!state.onlyWishlist && String(state.categoryId) === String(c.id) ? ' is-active' : ''}`,
+      class: `st-pill${!state.onlyWishlist && String(activeTopId) === String(c.id) ? ' is-active' : ''}`,
       on: { click: () => { state.onlyWishlist = false; state.categoryId = c.id; paintPills(); paintGrid(); } },
     }, c.name));
     if (showWishlist) {
@@ -641,6 +678,28 @@ function renderStore() {
       }, 'المفضلة ♡ ', el('span', { 'data-wish-badge': '1' }, String(state.wishlist.length))));
     }
     mount(pillsWrap, ...btns);
+
+    const subCats = activeTopId !== 'all' ? (childrenByParent.get(String(activeTopId)) || []) : [];
+    if (subCats.length > 0 && !state.onlyWishlist) {
+      const parentObj = catById.get(String(activeTopId));
+      const subBtns = [
+        el('button', {
+          type: 'button',
+          class: `st-pill st-subpill${String(state.categoryId) === String(activeTopId) ? ' is-active' : ''}`,
+          on: { click: () => { state.categoryId = activeTopId; paintPills(); paintGrid(); } },
+        }, `الكل في ${parentObj ? parentObj.name : ''}`),
+        ...subCats.map((sc) => el('button', {
+          type: 'button',
+          class: `st-pill st-subpill${String(state.categoryId) === String(sc.id) ? ' is-active' : ''}`,
+          on: { click: () => { state.categoryId = sc.id; paintPills(); paintGrid(); } },
+        }, sc.name)),
+      ];
+      mount(subPillsWrap, ...subBtns);
+      subPillsWrap.hidden = false;
+    } else {
+      mount(subPillsWrap);
+      subPillsWrap.hidden = true;
+    }
   }
 
   function paintGrid() {
@@ -733,6 +792,15 @@ function renderStore() {
         th.secProducts ? el('h2', { class: 'st-sec-heading' }, th.secProducts) : null,
         el('div', { class: 'st-toolbar-row' },
           el('div', { class: 'st-search-wrap' }, searchInput),
+          brands.length ? el('div', { class: 'st-brand-wrap' }, el('select', {
+            class: 'st-select',
+            id: 'stBrandFilter',
+            'aria-label': 'تصفية حسب الماركة',
+            on: { change: (e) => { state.brandId = e.target.value; paintGrid(); } },
+          },
+            el('option', { value: 'all' }, 'كل الماركات'),
+            ...brands.map((b) => el('option', { value: String(b.id) }, b.name)),
+          )) : null,
           el('div', { class: 'st-sort-wrap' }, el('select', {
             class: 'st-select',
             'aria-label': 'ترتيب المنتجات',
@@ -744,6 +812,7 @@ function renderStore() {
           )),
         ),
         showCategories ? pillsWrap : null,
+        showCategories ? subPillsWrap : null,
       ),
       gridEl,
     ),

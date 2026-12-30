@@ -599,7 +599,13 @@ export const COMMANDS = {
     order_mode: optional(oneOf('review', 'auto_reserve')),
     free_shipping_threshold: nullable(money),
     meta_pixel_id: nullable(match(/^[0-9]{5,25}$/)),
+    out_of_stock_policy: optional(oneOf('push_bottom', 'show', 'hide')),
     theme_config: optional(jsonObj(32000)),
+  }),
+  'store.set_variant': company({
+    variant: uuid,
+    visible: optional(flag),
+    safety_stock: optional(money),
   }),
   'store.set_product': company({
     product: uuid,

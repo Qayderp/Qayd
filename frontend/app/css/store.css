@@ -562,3 +562,8 @@ body { font-family: var(--st-font, 'IBM Plex Sans Arabic', system-ui, sans-serif
   .st-dock-btn.is-primary { background: var(--st-accent, #18181b); color: var(--st-accent-ink, #ffffff); }
   .st-dock-badge { font-variant-numeric: tabular-nums; font-size: 0.75rem; opacity: 0.9; }
 }
+
+.st-brand-wrap { min-width: 150px; }
+.st-subpills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(128,128,128,0.22); }
+.st-subpills[hidden] { display: none; }
+.st-subpill { font-size: 0.84rem; padding: 6px 12px; }

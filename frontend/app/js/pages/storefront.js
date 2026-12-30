@@ -76,6 +76,29 @@ const ORDER_STATUS_META = {
 
 const REGION_LABELS = { west: 'المنطقة الغربية', east: 'المنطقة الشرقية', center: 'المنطقة الوسطى', south: 'المنطقة الجنوبية' };
 
+function storeFormDialog({ title, body, confirmLabel = 'حفظ', cancelLabel = 'إلغاء', onConfirm }) {
+  return openDialog((panel, close) => {
+    const okBtn = h('button.qd-btn-primary', { type: 'button' }, confirmLabel);
+    const cancelBtn = h('button.qd-btn', { type: 'button', on: { click: () => close(false) } }, cancelLabel);
+    okBtn.addEventListener('click', async () => {
+      okBtn.disabled = true;
+      try {
+        await onConfirm?.();
+        close(true);
+      } catch (e) {
+        toast(e?.message || 'تعذر حفظ البيانات', 'error');
+      } finally {
+        okBtn.disabled = false;
+      }
+    });
+    mount(panel, [
+      h('h2', {}, title),
+      body,
+      h('div.qd-dialog-actions', {}, cancelBtn, okBtn),
+    ]);
+  });
+}
+
 // ====================================================================================================
 // 1. الإعدادات والشحن والمدن (store-overview)
 // ====================================================================================================
@@ -124,6 +147,11 @@ registerPage('store-overview', async (container) => {
     h('option', { value: 'review', selected: (s.order_mode || 'review') === 'review' }, 'قيد المراجعة — تحويل بضغطة زر إلى طلب/حجز قيد (موصى به)'),
     h('option', { value: 'auto_reserve', selected: s.order_mode === 'auto_reserve' }, 'حجز مباشر تلقائي — يحجز المخزون فور طلب الزبون'),
   );
+  const oosSelect = h('select.qd-input', { disabled: !canManage, id: 'qdOosPolicySelect' },
+    h('option', { value: 'push_bottom', selected: (s.out_of_stock_policy || 'push_bottom') === 'push_bottom' }, 'دفع النافد للأسفل مع قائمة انتظار (موصى به)'),
+    h('option', { value: 'show', selected: s.out_of_stock_policy === 'show' }, 'إظهار في ترتيبه المعتاد مع قائمة انتظار'),
+    h('option', { value: 'hide', selected: s.out_of_stock_policy === 'hide' }, 'إخفاء تلقائي عند النفاد (يعود فور التوريد)'),
+  );
 
   const publicPath = () => {
     const sl = slugInput.value.trim().toLowerCase();
@@ -163,6 +191,7 @@ registerPage('store-overview', async (container) => {
             branch: brSelect.value || null,
             warehouse: whSelect.value || null,
             order_mode: modeSelect.value,
+            out_of_stock_policy: oosSelect.value,
             free_shipping_threshold: freeInput.value !== '' ? Number(freeInput.value) : null,
             meta_pixel_id: pixelInput.value.trim() || null,
           });
@@ -235,13 +264,14 @@ registerPage('store-overview', async (container) => {
     }, rk === 'all' ? 'كل المدن (43)' : REGION_LABELS[rk]),
   );
 
+  const restockedCount = Number(stats.restocked_waitlist ?? 0);
   const kpis = [
     ['أصناف منشورة', stats.published_products ?? 0],
     ['طلبات قيد المراجعة', stats.pending_orders ?? 0],
     ['طلبات محوّلة لقيد', stats.converted_orders ?? 0],
     ['كوبونات فعالة', stats.active_promos ?? 0],
     ['سلات متروكة', stats.open_carts ?? 0],
-    ['قائمة الانتظار', stats.waiting_list ?? 0],
+    ['قائمة الانتظار', stats.waiting_list ?? 0, restockedCount > 0 ? h('span.qd-badge.qd-st-restock-badge', {}, `${restockedCount} توفّر الآن ✓`) : null],
   ];
 
   mount(container,
@@ -270,7 +300,7 @@ registerPage('store-overview', async (container) => {
       ),
     ),
     h('section.qd-store-kpi-grid', {},
-      ...kpis.map(([lbl, val]) => h('div.qd-card.qd-store-kpi', {}, h('span.qd-muted', {}, lbl), h('strong.qd-num', {}, String(val)))),
+      ...kpis.map(([lbl, val, extra]) => h('div.qd-card.qd-store-kpi', {}, h('span.qd-muted', {}, lbl), h('strong.qd-num', {}, String(val)), extra || null)),
     ),
     h('section.qd-card', {},
       h('h2', {}, 'الهوية، الرابط، ووضع الحجز'),
@@ -283,6 +313,7 @@ registerPage('store-overview', async (container) => {
         h('label.qd-field', {}, h('span', {}, 'الفرع الافتراضي للمتجر'), brSelect),
         h('label.qd-field', {}, h('span', {}, 'المستودع الافتراضي للمتجر'), whSelect),
         h('label.qd-field', {}, h('span', {}, 'وضع استلام طلبات الزبائن'), modeSelect),
+        h('label.qd-field', {}, h('span', {}, 'سياسة الأصناف النافدة (Out-of-Stock)'), oosSelect),
         h('label.qd-field', {}, h('span', {}, 'حد التوصيل المجاني (د.ل)'), freeInput),
         h('label.qd-field', {}, h('span', {}, 'رمز العملة'), curInput),
         h('label.qd-field', {}, h('span', {}, 'Meta Pixel ID (اختياري)'), pixelInput),
@@ -372,7 +403,7 @@ registerPage('store-catalog', async (container) => {
             const cmpIn = h('input.qd-input', { type: 'number', step: '0.5', min: '0', value: it.compare_at_price ?? '', placeholder: 'السعر قبل الخصم (اختياري)' });
             const sortIn = h('input.qd-input', { type: 'number', min: '0', value: String(it.sort_order ?? 100) });
             const descIn = h('textarea.qd-input', { rows: '3', placeholder: 'وصف تسويقي يظهر للزبون في المتجر...' }, it.store_description || '');
-            openDialog({
+            storeFormDialog({
               title: `تخصيص عرض: ${it.name}`,
               body: h('div.qd-store-dialog-form', {},
                 h('label.qd-store-chk', {}, featChk, ' تمييز الصنف في أعلى المتجر'),
@@ -415,7 +446,54 @@ registerPage('store-catalog', async (container) => {
         h('td.qd-num', {}, String(it.available_qty ?? 0)),
         h('td.qd-num', {}, String(it.variants_count ?? 1)),
         h('td', {}, visBtn),
-        h('td', {}, editBtn),
+        h('td', {}, h('div.qd-store-actions', {},
+          editBtn,
+          h('button.qd-btn', {
+            type: 'button',
+            disabled: !canManage,
+            on: {
+              click: async () => {
+                const vRes = await list(`/api/v2/companies/${co}/store/products/${it.id}/variants`, { signal: routeSignal() });
+                const vars = vRes.items || [];
+                const rows = vars.map((v) => {
+                  const vChk = h('input', { type: 'checkbox', checked: v.show_in_storefront !== false });
+                  const sIn = h('input.qd-input.qd-store-num', { type: 'number', min: '0', step: '1', value: String(v.safety_stock ?? 0), 'aria-label': `مخزون الأمان ${v.label}` });
+                  return { v, vChk, sIn };
+                });
+                storeFormDialog({
+                  title: `المتغيرات ومخزون الأمان — ${it.name}`,
+                  confirmLabel: 'حفظ إعدادات المتغيرات',
+                  body: h('div.qd-store-dialog-form', {},
+                    h('p.qd-muted', {}, 'أخفِ أي مقاس/لون عن المتجر فقط دون المساس بالـ POS، أو حدد مخزون أمان محجوز للمحل لا يُعرض أونلاين.'),
+                    !rows.length
+                      ? h('p.qd-muted', {}, 'لا توجد متغيرات نشطة لهذا الصنف.')
+                      : h('div.qd-table-wrap', {}, h('table.qd-table', {},
+                          h('thead', {}, h('tr', {}, h('th', {}, 'المتغير'), h('th', {}, 'رصيد المخزن'), h('th', {}, 'المتاح للمتجر'), h('th', {}, 'إظهار'), h('th', {}, 'مخزون الأمان'))),
+                          h('tbody', {}, ...rows.map(({ v, vChk, sIn }) => h('tr', {},
+                            h('td', {}, h('strong', {}, v.label || 'افتراضي'), v.sku ? h('div.qd-muted.qd-num', { dir: 'ltr' }, v.sku) : null),
+                            h('td.qd-num', {}, String(v.raw_available_qty ?? 0)),
+                            h('td.qd-num', {}, String(v.store_available_qty ?? 0)),
+                            h('td', {}, vChk),
+                            h('td', {}, sIn),
+                          ))),
+                        )),
+                  ),
+                  onConfirm: async () => {
+                    for (const { v, vChk, sIn } of rows) {
+                      await command(`/api/v2/companies/${co}/commands/store.set_variant`, {
+                        variant: v.id,
+                        visible: vChk.checked,
+                        safety_stock: Math.max(0, Number(sIn.value || 0)),
+                      });
+                    }
+                    toast('تم حفظ إعدادات المتغيرات ومخزون الأمان بنجاح', 'ok');
+                    load();
+                  },
+                });
+              },
+            },
+          }, 'المتغيرات والأمان'),
+        )),
       );
     }));
     mount(listWrap, h('div.qd-table-wrap', {},
@@ -1326,7 +1404,7 @@ registerPage('store-promos', async (container) => {
     const minIn = h('input.qd-input', { type: 'number', step: '1', min: '0', value: '0' });
     const maxIn = h('input.qd-input', { type: 'number', min: '1', placeholder: 'غير محدود' });
 
-    openDialog({
+    storeFormDialog({
       title: 'إضافة كود خصم جديد',
       body: h('div.qd-store-dialog-form', {},
         h('label.qd-field', {}, h('span', {}, 'كود الخصم'), codeIn),
@@ -1444,8 +1522,12 @@ registerPage('store-recovery', async (container) => {
           h('thead', {}, h('tr', {}, h('th', {}, 'الصنف / المقاس'), h('th', {}, 'الزبون'), h('th', {}, 'الحالة'), h('th', {}, 'إجراء'))),
           h('tbody', {}, ...waitlist.map((w) => {
             const wa = waHref(w.customer_phone, `مرحباً ${w.customer_name || ''}، يسعدنا إبلاغك بتوفر «${w.product_name}${w.variant_label ? ` - ${w.variant_label}` : ''}» مجدداً في المتجر!`);
-            return h('tr', {},
-              h('td', {}, h('strong', {}, w.product_name), w.variant_label ? h('div.qd-muted', {}, w.variant_label) : null),
+            return h('tr', { class: w.is_restocked ? 'qd-st-restocked-row' : '' },
+              h('td', {},
+                h('strong', {}, w.product_name),
+                w.variant_label ? h('div.qd-muted', {}, w.variant_label) : null,
+                w.is_restocked ? h('span.qd-badge.qd-st-restock-badge', {}, `توفّر الآن (${w.available_qty}) ✓`) : null,
+              ),
               h('td', {}, h('strong', {}, w.customer_name || 'زبون'), h('div.qd-muted.qd-num', { dir: 'ltr' }, w.customer_phone)),
               h('td', {}, h('span.qd-badge', {}, w.status)),
               h('td', {}, h('div.qd-store-actions', {},
