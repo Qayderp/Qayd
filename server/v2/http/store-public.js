@@ -81,15 +81,16 @@ export async function handlePublicStore(req, res, url, requestId, { pool, config
         sendJson(req, res, 405, { error: 'METHOD_NOT_ALLOWED', message: 'الطريقة غير مسموحة.' }, requestId, config);
         return;
       }
-      const etag = `"${mediaHash}"`;
-      if (req.headers['if-none-match'] === etag) {
-        res.writeHead(304, baseHeaders(requestId, config, { ETag: etag, 'Cache-Control': 'public, max-age=31536000, immutable' }));
-        res.end();
-        return;
-      }
       const { rows } = await pool.query('SELECT company_id, file_name FROM app.resolve_public_store_media($1, $2)', [slug, mediaFile]);
       if (!rows.length) {
         res.writeHead(404, baseHeaders(requestId, config, { 'Cache-Control': 'no-store' }));
+        res.end();
+        return;
+      }
+      // F-05: التحقق من ETag بعد التأكد من أن الصنف لا يزال منشوراً في المتجر
+      const etag = `"${mediaHash}"`;
+      if (req.headers['if-none-match'] === etag) {
+        res.writeHead(304, baseHeaders(requestId, config, { ETag: etag, 'Cache-Control': 'public, max-age=31536000, immutable' }));
         res.end();
         return;
       }
@@ -134,17 +135,19 @@ export async function handlePublicStore(req, res, url, requestId, { pool, config
       return;
     }
 
+    // بصمة IP معزولة لكل متجر لتمريرها لجميع مسارات POST العامة (Batch 1 P0: F-01 & F-02)
+    const ip = clientIp(req, config.trustedProxies) || 'unknown';
+    const ipHash = crypto.createHash('sha256').update(`${slug}:${ip}`).digest('hex').slice(0, 32);
+
     if (action === 'promo/validate') {
       const code = String(body.code || '').trim();
       const subtotal = Number(body.subtotal || 0);
-      const { rows } = await pool.query('SELECT app.validate_public_promo($1, $2, $3) AS result', [slug, code, Number.isFinite(subtotal) ? subtotal : 0]);
+      const { rows } = await pool.query('SELECT app.validate_public_promo($1, $2, $3, $4) AS result', [slug, code, Number.isFinite(subtotal) ? subtotal : 0, ipHash]);
       sendJson(req, res, 200, rows[0].result, requestId, config);
       return;
     }
 
     if (action === 'orders') {
-      const ip = clientIp(req, config.trustedProxies) || 'unknown';
-      const ipHash = crypto.createHash('sha256').update(`${slug}:${ip}`).digest('hex').slice(0, 32);
       const { rows } = await pool.query('SELECT app.create_public_store_order($1, $2::jsonb, $3) AS result', [slug, JSON.stringify(body), ipHash]);
       sendJson(req, res, 201, rows[0].result, requestId, config);
       return;
@@ -153,19 +156,19 @@ export async function handlePublicStore(req, res, url, requestId, { pool, config
     if (action === 'orders/track') {
       const orderNo = String(body.order_no || '').trim();
       const phone = String(body.phone || '').trim();
-      const { rows } = await pool.query('SELECT app.track_public_store_order($1, $2, $3) AS result', [slug, orderNo, phone]);
+      const { rows } = await pool.query('SELECT app.track_public_store_order($1, $2, $3, $4) AS result', [slug, orderNo, phone, ipHash]);
       sendJson(req, res, 200, rows[0].result, requestId, config);
       return;
     }
 
     if (action === 'cart') {
-      const { rows } = await pool.query('SELECT app.capture_public_abandoned_cart($1, $2::jsonb) AS result', [slug, JSON.stringify(body)]);
+      const { rows } = await pool.query('SELECT app.capture_public_abandoned_cart($1, $2::jsonb, $3) AS result', [slug, JSON.stringify(body), ipHash]);
       sendJson(req, res, 200, rows[0].result, requestId, config);
       return;
     }
 
     if (action === 'waitlist') {
-      const { rows } = await pool.query('SELECT app.join_public_waitlist($1, $2::jsonb) AS result', [slug, JSON.stringify(body)]);
+      const { rows } = await pool.query('SELECT app.join_public_waitlist($1, $2::jsonb, $3) AS result', [slug, JSON.stringify(body), ipHash]);
       sendJson(req, res, 201, rows[0].result, requestId, config);
       return;
     }

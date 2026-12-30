@@ -2236,6 +2236,16 @@ html.dark {
   .qd-table-wrap {
     -webkit-overflow-scrolling: touch;
   }
+  .ds-btn, .ds-btn-sm, .ds-input, .ds-select,
+  .qd-btn, .qd-btn-sm, .qd-input, .qd-select,
+  .qd-inv-fchip, .qd-or-wa, .qd-or-stepper button,
+  .qd-topbar .qd-user-menu, .qd-store-actions button, .qd-store-actions a,
+  .qd-store-pills button, .qd-content .btn, .qd-content button:not(.qd-tree-twisty):not(.qd-chip-x),
+  .qd-content input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+  .qd-content select {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 
 /* 4. Improved dark-mode contrast for zero/negative stock indicators */

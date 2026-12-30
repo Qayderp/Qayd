@@ -105,7 +105,14 @@ try {
   assert.equal(conv.status, 200, 'convert_order: ' + JSON.stringify(conv.body));
   assert.ok((conv.body.result?.reservation || conv.body.reservation), 'reservation id returned');
 
-  // 9. Switch to AUTO_RESERVE mode and place 2nd public order
+  // 9. Seed stock and switch to AUTO_RESERVE mode, then place 2nd public order
+  const stOpen = await runCmd('stock.open', {
+    warehouse: wh,
+    lines: [{ variant: v1, qty: 5, cost: 60 }],
+    reason: 'رصيد افتتاحي لاختبار الحجز المباشر',
+  });
+  assert.equal(stOpen.status, 200, 'stock.open: ' + JSON.stringify(stOpen.body));
+
   const sv2 = await runCmd('store.save_settings', {
     slug: 'orbit-test', enabled: true, branch: br, warehouse: wh, order_mode: 'auto_reserve',
   });
@@ -124,7 +131,7 @@ try {
     'iphash-test-2',
   ])).rows[0].r;
   assert.equal(ord2.ok, true);
-  assert.equal(ord2.status, 'converted', 'auto_reserve should convert directly! got: ' + JSON.stringify(ord2));
+  assert.equal(ord2.status, 'converted', 'auto_reserve should convert directly when stock is available! got: ' + JSON.stringify(ord2));
   assert.equal(ord2.reserved_directly, true);
 
   // 10. Track order (right phone vs wrong phone)
