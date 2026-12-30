@@ -53,3 +53,4 @@ import './commercial-docs.js';
 import './inventory-reports.js';
 import './sales-reports-pro.js';
 import './hub-pages.js';
+import './storefront.js';

@@ -269,3 +269,17 @@ export async function handleProductMedia(req, res, pathname, requestId, { pool, 
   });
   res.end(req.method === 'HEAD' ? undefined : buf);
 }
+
+export async function readProductMediaBuffer(companyId, fileName, config) {
+  if (config.supabaseStorage) {
+    return storageGet(config.supabaseStorage, companyId, fileName);
+  }
+  const full = resolveMediaPath(config.mediaDir, companyId, fileName);
+  if (!full) return null;
+  try {
+    return await fs.readFile(full);
+  } catch (err) {
+    if (err?.code === 'ENOENT') return null;
+    throw err;
+  }
+}

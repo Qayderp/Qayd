@@ -268,6 +268,13 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/roles': { permissions: ['roles.manage'], scope: 'any', fn: 'app.list_roles', page: 100 },
   '/api/v2/companies/{id}/audit': { permissions: ['audit.view'], scope: 'company', fn: 'app.list_audit', page: 100 },
   '/api/v2/companies/{id}/roles/{role}/holders': { permissions: ['roles.manage'], scope: 'grant', fn: 'app.list_role_holders', page: 100, param: 'role' },
+  // وحدة المتجر الإلكتروني (0145)
+  '/api/v2/companies/{id}/store/settings': { permissions: ['company.manage', 'catalog.view', 'reservations.view'], scope: 'company', fn: 'app.read_store_settings', page: 1 },
+  '/api/v2/companies/{id}/store/catalog': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_store_catalog', page: 100, query: 'q', filters: [{ name: 'visible', type: 'text', match: /^(visible|hidden)$/ }] },
+  '/api/v2/companies/{id}/store/shipping': { permissions: ['company.manage', 'catalog.view', 'reservations.view'], scope: 'company', fn: 'app.read_store_shipping', page: 1 },
+  '/api/v2/companies/{id}/store/promos': { permissions: ['company.manage', 'catalog.view'], scope: 'company', fn: 'app.list_store_promos', page: 100 },
+  '/api/v2/companies/{id}/store/orders': { permissions: ['reservations.view'], scope: 'any', fn: 'app.list_store_orders', page: 100, query: 'q', filters: [{ name: 'status', type: 'text', match: /^(pending_review|confirmed|converted|cancelled)$/ }] },
+  '/api/v2/companies/{id}/store/recovery': { permissions: ['reservations.view', 'catalog.view'], scope: 'any', fn: 'app.read_store_recovery', page: 1 },
 };
 
 export const readArgs = (r) => [

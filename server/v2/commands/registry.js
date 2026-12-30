@@ -13,6 +13,8 @@ const text = (min, max) => (v, f) => {
   return [...s].length >= min && [...s].length <= max && !/[\p{Cc}\p{Cs}]/u.test(s) ? s : bad(f);
 };
 const optional = (check) => Object.assign((v, f) => (v === undefined || v === null ? undefined : check(v, f)), { optional: true });
+const nullable = (check) => (v, f) => (v === undefined ? undefined : v === null ? null : check(v, f));
+const jsonObj = (maxBytes) => (v, f) => (v && typeof v === 'object' && !Array.isArray(v) && Buffer.byteLength(JSON.stringify(v), 'utf8') <= maxBytes ? v : bad(f));
 const brandRef = (v, f) => (v === 'none' ? v : uuid(v, f)); // R6-2B: 'none' يزيل البراند
 const list = (check, max) => (v, f) => (Array.isArray(v) && v.length <= max ? v.map((x) => check(x, f)) : bad(f));
 export const object = (schema) => Object.assign((v, f) => {
@@ -581,6 +583,65 @@ export const COMMANDS = {
   'org.group_set_status': account({ membership: uuid, status: oneOf('active', 'suspended', 'ended') }),
   'org.group_set_permission': account({ membership: uuid, permission: oneOf('group.companies.create', 'group.members.manage'), on: flag }),
   'org.accept_transfer': account({ transfer: uuid }),
+  // وحدة المتجر الإلكتروني (0145): الإعدادات والمظهر، الكتالوج، الشحن، الكوبونات، الطلبات والتحويل، والاسترجاع
+  'store.save_settings': company({
+    slug: match(/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/),
+    enabled: optional(flag),
+    store_name: nullable(text(1, 120)),
+    tagline: nullable(text(0, 240)),
+    whatsapp_phone: nullable(text(6, 25)),
+    instagram_url: nullable(text(0, 240)),
+    facebook_url: nullable(text(0, 240)),
+    tiktok_url: nullable(text(0, 240)),
+    currency_label: optional(text(1, 12)),
+    branch: nullable(uuid),
+    warehouse: nullable(uuid),
+    order_mode: optional(oneOf('review', 'auto_reserve')),
+    free_shipping_threshold: nullable(money),
+    meta_pixel_id: nullable(match(/^[0-9]{5,25}$/)),
+    theme_config: optional(jsonObj(32000)),
+  }),
+  'store.set_product': company({
+    product: uuid,
+    visible: optional(flag),
+    featured: optional(flag),
+    sort_order: optional(int(0, 99999)),
+    badge: nullable(text(0, 40)),
+    compare_at_price: nullable(money),
+    description: nullable(text(0, 2000)),
+  }),
+  'store.set_shipping_rate': company({
+    city: int(1, 500),
+    fee: money,
+    eta: nullable(text(0, 60)),
+    active: optional(flag),
+  }),
+  'store.upsert_promo': company({
+    id: optional(uuid),
+    code: match(/^[A-Za-z0-9_-]{3,32}$/),
+    discount_type: oneOf('percent', 'fixed', 'free_shipping'),
+    discount_value: money,
+    min_order: optional(money),
+    max_uses: nullable(int(1, 1000000)),
+    expires_at: nullable(time),
+    active: optional(flag),
+  }),
+  'store.delete_promo': company({ promo: uuid }),
+  'store.update_order_status': company({
+    order: uuid,
+    status: oneOf('pending_review', 'confirmed', 'cancelled'),
+    note: nullable(text(0, 400)),
+  }),
+  'store.convert_order': company({
+    order: uuid,
+    branch: optional(uuid),
+    warehouse: optional(uuid),
+  }),
+  'store.update_recovery': company({
+    kind: oneOf('cart', 'waitlist'),
+    id: uuid,
+    status: oneOf('open', 'contacted', 'recovered', 'dismissed', 'waiting', 'notified', 'converted'),
+  }),
 };
 
 /** جسم الأمر: مخطط الغلاف وحمولته معاً. */

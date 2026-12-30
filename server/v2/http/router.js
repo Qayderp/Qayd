@@ -14,6 +14,7 @@ import { bad, UUID } from './fields.js';
 import { checkCsrf, clientIp, deviceCookie, HttpError, operatorCookie, posCookie, readCookies, readJson, sessionCookie } from './security.js';
 import { handleStatic } from './static.js';
 import { handleProductMedia, saveProductImage } from './media.js';
+import { handlePublicStore } from './store-public.js';
 import { askAssistant } from '../ai/runner.js';
 import { cancelDraftProposal, confirmDraftProposal } from '../ai/drafts.js';
 import { decryptApiKey, encryptApiKey } from '../ai/crypto.js';
@@ -426,6 +427,10 @@ export function createHandler({ pool, config, log = () => {} }) {
     }
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/api/v2/media/products/')) {
       await handleProductMedia(req, res, url.pathname, crypto.randomUUID(), { pool, service, config });
+      return;
+    }
+    if (url.pathname.startsWith('/api/v2/public/store/')) {
+      await handlePublicStore(req, res, url, crypto.randomUUID(), { pool, config });
       return;
     }
     const started = { id: crypto.randomUUID(), at: process.hrtime.bigint(), route: null };

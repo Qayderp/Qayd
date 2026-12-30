@@ -91,6 +91,18 @@ export const TABS = [
     ],
   },
   {
+    key: 'store', label: 'المتجر الإلكتروني', icon: 'shopping-bag',
+    permissions: ['company.manage', 'catalog.view', 'reservations.view'],
+    sections: [
+      { key: 'store-overview', label: 'الإعدادات والشحن', path: '#/store/overview', page: 'store-overview' },
+      { key: 'store-catalog', label: 'كتالوج المتجر', path: '#/store/catalog', page: 'store-catalog', permissions: ['catalog.view'] },
+      { key: 'store-theme', label: 'مظهر المتجر (Theme Studio)', path: '#/store/theme', page: 'store-theme', permissions: ['company.manage', 'catalog.view'] },
+      { key: 'store-orders', label: 'طلبات المتجر', path: '#/store/orders', page: 'store-orders', permissions: ['reservations.view'] },
+      { key: 'store-promos', label: 'الكوبونات والعروض', path: '#/store/promos', page: 'store-promos', permissions: ['company.manage', 'catalog.view'] },
+      { key: 'store-recovery', label: 'السلات والانتظار', path: '#/store/recovery', page: 'store-recovery', permissions: ['reservations.view', 'catalog.view'] },
+    ],
+  },
+  {
     // بلا branches.view هنا عمداً: هذه صلاحية «عرض» يملكها الكاشير لأسباب أخرى (قرار مسجَّل أدناه)،
     // فتبويب الإدارة بكامله يبقى مقصوراً على صلاحيات إدارة حقيقية. القسم «الفروع» وحده يتحقق من branches.view.
     key: 'admin', label: 'الإدارة', icon: 'wrench',

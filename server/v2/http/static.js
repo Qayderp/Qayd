@@ -22,6 +22,7 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.json': 'application/json; charset=utf-8',
   '.woff2': 'font/woff2',
 };
@@ -63,6 +64,7 @@ function resolveTarget(pathname) {
   }
   if (looksUnsafe(decoded) || !decoded.startsWith('/')) return null;
   if (HTML_ROUTES.has(decoded)) return { file: path.join(APP_ROOT, 'index.html'), root: APP_ROOT };
+  if (decoded === '/store' || /^\/s\/[a-z0-9][a-z0-9-]{1,48}[a-z0-9]\/?$/.test(decoded)) return { file: path.join(APP_ROOT, 'store.html'), root: APP_ROOT };
   if (decoded === '/design-system/tokens.css') return { file: TOKENS_FILE, root: path.dirname(TOKENS_FILE) };
   const rel = decoded.slice(1);
   if (!rel) return null;
