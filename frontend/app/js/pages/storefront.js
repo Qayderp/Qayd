@@ -92,11 +92,13 @@ registerPage('store-overview', async (container) => {
     list(`/api/v2/companies/${co}/warehouses`, { signal }).catch(() => ({ items: [] })),
   ]);
 
-  const s = stRes.settings || {};
-  const stats = stRes.stats || {};
+  const stBody = stRes?.body || stRes || {};
+  const shBody = shRes?.body || shRes || {};
+  const s = stBody.settings || {};
+  const stats = stBody.stats || {};
   const branches = brRes.items || [];
   const warehouses = whRes.items || [];
-  let cities = shRes.cities || [];
+  let cities = shBody.cities || [];
   let regionFilter = 'all';
 
   const slugInput = h('input.qd-input', { value: s.slug || '', placeholder: 'مثال: orbit-boutique', dir: 'ltr', disabled: !canManage });
@@ -442,114 +444,689 @@ registerPage('store-catalog', async (container) => {
 });
 
 // ====================================================================================================
-// 3. استوديو المظهر — White-Label Theme Studio (store-theme)
+// 3. استوديو المظهر الكامل — Orbit-Grade 6-Panel Theme Studio (store-theme)
 // ====================================================================================================
+const INDUSTRY_PRESETS = {
+  women: {
+    label: 'أزياء نسائية فاخرة',
+    desc: 'عاجي دافئ وذهبي كلاسيكي يناسب البوتيكات والعبايات والأزياء.',
+    preset: 'runway',
+    bg: '#f7f4ef', surface: '#ffffff', soft: '#efece6', ink: '#221b17',
+    accent: '#9a713d', accentInk: '#ffffff', heroBg: '#1c1714',
+    fontFamily: 'readex',
+    announcement: 'توصيل سريع لكل مدن ليبيا · الدفع عند الاستلام وفحص القطعة قبل الدفع',
+    heroEyebrow: 'تشكيلة الموسم المختارة بعناية',
+    heroTitle: 'أناقة يومية بتفاصيل فاخرة',
+    heroSubtitle: 'تصاميم منتقاة ومقاسات محدّثة لحظياً من المخزون مباشرة مع توصيل لباب البيت.',
+    ctaLabel: 'تصفح التشكيلة الآن',
+    ctaSecondary: 'استشارة عبر واتساب',
+    secProducts: 'أحدث القطع المتوفرة',
+  },
+  men: {
+    label: 'أزياء رجالية وعصرية',
+    desc: 'رمادي صخري وكحلي هادئ بطابع معماري حاد وواضح.',
+    preset: 'arch',
+    bg: '#f4f6f8', surface: '#ffffff', soft: '#e8edf2', ink: '#0f172a',
+    accent: '#1e3a5f', accentInk: '#ffffff', heroBg: '#0f172a',
+    fontFamily: 'ibm',
+    announcement: 'شحن سريع لطرابلس وبنغازي ومصراتة وجميع المدن الليبية · الدفع عند الاستلام',
+    heroEyebrow: 'إصدارات رجالية مختارة',
+    heroTitle: 'حضور واثق وجودة تدوم',
+    heroSubtitle: 'خامات عملية ومقاسات متوفرة فوراً في المخزون مع تتبع مباشر للطلب.',
+    ctaLabel: 'اكتشف التشكيلة',
+    ctaSecondary: 'تواصل معنا',
+    secProducts: 'القطع المتاحة الآن',
+  },
+  tech: {
+    label: 'إلكترونيات وتقنية',
+    desc: 'تباين داكن حديث بلمسة زرقاء كهربائية لإبراز الأجهزة والإكسسوارات.',
+    preset: 'dive',
+    bg: '#0b101b', surface: '#141c2c', soft: '#1b263b', ink: '#f8fafc',
+    accent: '#3b82f6', accentInk: '#ffffff', heroBg: '#060911',
+    fontFamily: 'ibm',
+    announcement: 'ضمان حقيقي وفاتورة رسمية من منظومة قيد · توصيل سريع لجميع المدن',
+    heroEyebrow: 'أحدث الإصدارات التقنية',
+    heroTitle: 'أداء فائق وتقنية موثوقة',
+    heroSubtitle: 'مواصفات دقيقة وأسعار محدثة لحظياً مع حجز فوري للأجهزة المتوفرة.',
+    ctaLabel: 'تصفح الأجهزة',
+    ctaSecondary: 'الدعم الفني واتساب',
+    secProducts: 'أبرز الأجهزة والملحقات',
+  },
+  perfume: {
+    label: 'عطور ومستحضرات فاخرة',
+    desc: 'فحمي عميق وذهبي كهرماني يمنح طابعاً سينمائياً راقياً.',
+    preset: 'dive',
+    bg: '#100d0b', surface: '#1c1714', soft: '#26201b', ink: '#faf5ef',
+    accent: '#d4a15a', accentInk: '#140f0c', heroBg: '#090706',
+    fontFamily: 'editorial',
+    announcement: 'عطور أصلية 100% بتغليف فاخر جاهز للإهداء · دفع عند الاستلام',
+    heroEyebrow: 'دار العطور المختارة',
+    heroTitle: 'توقيع عطري لا يُنسى',
+    heroSubtitle: 'نفحات شرقية وعالمية مختارة بعناية وتصلك بتغليف أنيق أينما كنت.',
+    ctaLabel: 'اختر عطرك الآن',
+    ctaSecondary: 'مساعدة اختيار العطر',
+    secProducts: 'الأكثر طلباً في الدار',
+  },
+};
+
+const STUDIO_FONTS = {
+  ibm: { label: 'IBM Plex Sans Arabic — افتراضي قيد (واضح ومتوازن)', css: "'IBM Plex Sans Arabic', system-ui, sans-serif" },
+  readex: { label: 'Readex Pro — عصري هندسي (أسلوب أوربيت)', css: "'Readex Pro', 'IBM Plex Sans Arabic', system-ui, sans-serif" },
+  editorial: { label: 'Editorial Serif — تحريري فاخر للعناوين', css: "Georgia, 'Readex Pro', 'IBM Plex Sans Arabic', serif" },
+  system: { label: 'System Geometric — خط نظامي خفيف وسريع', css: "system-ui, -apple-system, 'Segoe UI', sans-serif" },
+};
+
+function generateAiThemeProposal(brief) {
+  const b = String(brief || '').trim().toLowerCase();
+  const isDark = /داكن|ليل|مخمل|فحم|أسود|اسود|عطور|عود|فخم|سينما|dark|luxury|perfume|tech|تقني/.test(b);
+  const isTech = /تقني|إلكترون|الكترون|هواتف|جوال|لابتوب|كمبيوتر|أجهزة|اجهزة|tech|gadget/.test(b);
+  const isPerfume = /عطر|عطور|عود|بخور|تجميل|مكياج|perfume|beauty/.test(b);
+  const isNature = /عضوي|طبيعي|أخضر|اخضر|نبات|صحي|قهوة|بن|organic|coffee|green/.test(b);
+
+  if (isTech) {
+    return {
+      title: 'هوية تقنية حديثة عالية الوضوح',
+      preset: 'dive', fontFamily: 'ibm',
+      bg: '#0b1120', surface: '#131d33', soft: '#1c2a48', ink: '#f8fafc',
+      accent: '#38bdf8', accentInk: '#082f49', heroBg: '#060a14',
+      heroEyebrow: 'تشكيلة تقنية معتمدة',
+      heroTitle: 'تكنولوجيا مختارة لأداء يومي أسرع',
+      heroSubtitle: 'مخزون محدث لحظياً وضمان موثق وتوصيل سريع لكل مدن ليبيا.',
+      ctaLabel: 'تصفح الأجهزة الآن',
+    };
+  }
+  if (isPerfume) {
+    return {
+      title: 'هوية عطور مخملية داكنة وذهبية',
+      preset: 'dive', fontFamily: 'editorial',
+      bg: '#120e0c', surface: '#1e1815', soft: '#2a221d', ink: '#fbf7f2',
+      accent: '#d6a35c', accentInk: '#17110d', heroBg: '#090706',
+      heroEyebrow: 'إصدارات عطرية حصرية',
+      heroTitle: 'فخامة العطر في كل تفصيلة',
+      heroSubtitle: 'توليفات أصلية بتغليف فاخر وتوصيل موثوق لباب البيت.',
+      ctaLabel: 'اكتشف العطور',
+    };
+  }
+  if (isNature) {
+    return {
+      title: 'هوية دافئة طبيعية بألوان الزيتون والعاج',
+      preset: 'arch', fontFamily: 'readex',
+      bg: '#f6f7f2', surface: '#ffffff', soft: '#e9ede1', ink: '#1a241b',
+      accent: '#2f6b48', accentInk: '#ffffff', heroBg: '#1c3326',
+      heroEyebrow: 'منتجات مختارة بعناية',
+      heroTitle: 'جودة طبيعية تصل إليك طازجة',
+      heroSubtitle: 'اطلب بسهولة وادفع عند الاستلام مع تتبع مباشر لطلبك.',
+      ctaLabel: 'تصفح المنتجات',
+    };
+  }
+  if (isDark) {
+    return {
+      title: 'هوية داكنة سينمائية متوازنة التباين',
+      preset: 'dive', fontFamily: 'readex',
+      bg: '#0d1117', surface: '#161d29', soft: '#202938', ink: '#f8fafc',
+      accent: '#e0a96d', accentInk: '#16110b', heroBg: '#080b10',
+      heroEyebrow: 'إصدارات محدودة',
+      heroTitle: 'اختيارات استثنائية تليق بذوقك',
+      heroSubtitle: 'مخزون حقيقي وأسعار محدثة مع توصيل سريع لكل المدن.',
+      ctaLabel: 'تصفح التشكيلة',
+    };
+  }
+  return {
+    title: 'هوية بوتيك عاجية دافئة وعصرية',
+    preset: 'runway', fontFamily: 'readex',
+    bg: '#faf7f2', surface: '#ffffff', soft: '#f0eae0', ink: '#1f1916',
+    accent: '#9a6b38', accentInk: '#ffffff', heroBg: '#231c18',
+    heroEyebrow: 'تشكيلة الموسم الجديدة',
+    heroTitle: 'تفاصيل أنيقة وتجربة تسوق مريحة',
+    heroSubtitle: 'أسعار ومقاسات محدثة لحظياً من المخزون مع الدفع عند الاستلام.',
+    ctaLabel: 'تصفح التشكيلة الآن',
+  };
+}
+
+function buildPosterPrompt(archetype, subject, storeName) {
+  const subj = String(subject || 'المنتج الرئيسي').trim();
+  const brand = String(storeName || 'المتجر').trim();
+  if (archetype === 'studio_luxury') {
+    return `Luxury studio product photography of ${subj} for ${brand}, soft sculpted rim lighting on warm stone pedestal, clean minimal negative space on right side for Arabic typography, shallow depth of field, 85mm lens, ultra sharp commercial campaign, 4:5 vertical.`;
+  }
+  if (archetype === 'seasonal_offer') {
+    return `High-impact editorial seasonal campaign poster featuring ${subj} for ${brand}, warm golden hour sunbeams, rich tactile fabrics and architectural shadows, space at top for bold Arabic headline, luxury retail lookbook aesthetic, crisp commercial lighting.`;
+  }
+  return `Editorial fashion & lifestyle hero banner featuring ${subj} for ${brand}, warm natural window light, refined neutral plaster background, authentic texture and natural motion, clean composition ready for RTL Arabic overlay, 16:9 widescreen.`;
+}
+
 registerPage('store-theme', async (container) => {
   const co = getState().companyId;
   const canManage = hasAny(['company.manage']);
   mount(container, h('div.qd-card', {}, skeleton(5)));
 
   const stRes = await get(`/api/v2/companies/${co}/store/settings`, { signal: routeSignal() });
-  const s = stRes.settings || {};
+  const stBody = stRes?.body || stRes || {};
+  const s = stBody.settings || {};
   const tc = { ...THEME_PRESETS.runway, ...(s.theme_config || {}) };
 
-  const state = {
-    preset: tc.preset || 'runway',
-    accent: tc.accent || '#18181b',
-    bg: tc.bg || '#faf8f5',
-    surface: tc.surface || '#ffffff',
-    ink: tc.ink || '#111827',
-    heroTitle: tc.heroTitle || THEME_PRESETS.runway.heroTitle,
-    heroSubtitle: tc.heroSubtitle || THEME_PRESETS.runway.heroSubtitle,
-    announcement: tc.announcement || 'توصيل سريع لجميع المدن الليبية · الدفع عند الاستلام',
-    ctaLabel: tc.ctaLabel || 'تصفح التشكيلة الآن',
-    showStock: tc.showStock !== false,
-    smoothMotion: tc.smoothMotion !== false,
-  };
+  function buildInitialState() {
+    return {
+      preset: ['runway', 'arch', 'dive'].includes(tc.preset) ? tc.preset : 'runway',
+      industryPreset: tc.industryPreset || '',
+      accent: tc.accent || '#18181b',
+      accentInk: tc.accentInk || '#ffffff',
+      bg: tc.bg || '#faf8f5',
+      surface: tc.surface || '#ffffff',
+      soft: tc.soft || '#efece6',
+      ink: tc.ink || '#111827',
+      heroBg: tc.heroBg || '#18181b',
+      fontFamily: STUDIO_FONTS[tc.fontFamily] ? tc.fontFamily : 'ibm',
+      headingScale: Number(tc.headingScale) || 1,
+      bodySize: Number(tc.bodySize) || 15,
+      announcement: tc.announcement ?? 'توصيل سريع لجميع المدن الليبية · الدفع عند الاستلام',
+      heroEyebrow: tc.heroEyebrow || 'توصيل لكل مدن ليبيا · دفع عند الاستلام',
+      heroTitle: tc.heroTitle || THEME_PRESETS.runway.heroTitle,
+      heroSubtitle: tc.heroSubtitle || THEME_PRESETS.runway.heroSubtitle,
+      ctaLabel: tc.ctaLabel || 'تصفح التشكيلة الآن',
+      ctaSecondary: tc.ctaSecondary || 'تواصل عبر واتساب',
+      secProducts: tc.secProducts || 'المنتجات المتوفرة',
+      footerText: tc.footerText || '',
+      trust1: tc.trust1 || '✓ دفع آمن عند الاستلام',
+      trust2: tc.trust2 || '✓ مخزون وأسعار محدثة لحظياً',
+      showAnnouncement: tc.showAnnouncement !== false,
+      showTrustStrip: tc.showTrustStrip !== false,
+      showCategories: tc.showCategories !== false,
+      showStock: tc.showStock !== false,
+      showWishlist: tc.showWishlist !== false,
+      smoothMotion: tc.smoothMotion !== false,
+      showMobileNav: tc.showMobileNav !== false,
+      mobileNavStyle: tc.mobileNavStyle === 'full_bar' ? 'full_bar' : 'floating_pill',
+    };
+  }
 
-  const accentIn = h('input.qd-input', { type: 'color', value: state.accent, disabled: !canManage });
-  const bgIn = h('input.qd-input', { type: 'color', value: state.bg, disabled: !canManage });
-  const surfaceIn = h('input.qd-input', { type: 'color', value: state.surface, disabled: !canManage });
-  const inkIn = h('input.qd-input', { type: 'color', value: state.ink, disabled: !canManage });
-  const heroTitleIn = h('input.qd-input', { value: state.heroTitle, disabled: !canManage });
-  const heroSubIn = h('textarea.qd-input', { rows: '2', disabled: !canManage }, state.heroSubtitle);
-  const annIn = h('input.qd-input', { value: state.announcement, disabled: !canManage });
-  const ctaIn = h('input.qd-input', { value: state.ctaLabel, disabled: !canManage });
-  const showStockChk = h('input', { type: 'checkbox', checked: state.showStock, disabled: !canManage });
-  const motionChk = h('input', { type: 'checkbox', checked: state.smoothMotion, disabled: !canManage });
+  let state = buildInitialState();
+  let activePanel = 'presets';
+  let previewDevice = 'mobile';
+  let isDirty = false;
+  let aiBrief = '';
+  let aiProposal = null;
+  let posterArchetype = 'editorial_photo';
+  let posterSubject = '';
+  let generatedPosterPrompt = '';
 
-  const contrastBadge = h('div.qd-store-contrast-box', { 'aria-live': 'polite' });
-  const previewBox = h('div.qd-store-theme-preview');
+  const statusBadge = h('span.qd-badge.qd-st-status-badge', { id: 'qdStudioStatusBadge' }, 'منشور ومطابق للمتجر');
+  const contrastBadge = h('div.qd-store-contrast-box');
+  const panelMount = h('div.qd-st-panel-mount', { id: 'qdStudioPanelMount' });
+  const previewWrap = h('div.qd-st-preview-stage');
+  const previewBox = h('div.qd-store-theme-preview', { id: 'qdThemeLivePreview' });
+  const tabBtns = new Map();
+  const deviceBtns = new Map();
+  const labelInputRefs = new Map();
 
-  function refreshPreview() {
-    const ratio = contrastRatio(state.ink, state.surface);
+  function markDirty(dirty = true) {
+    isDirty = dirty;
+    statusBadge.textContent = dirty ? 'مسودة غير منشورة' : 'منشور ومطابق للمتجر';
+    statusBadge.classList.toggle('is-warn', dirty);
+  }
+
+  function jumpToLabelEdit(key) {
+    activePanel = 'labels';
+    renderTabs();
+    renderPanel();
+    const target = labelInputRefs.get(key);
+    if (target) {
+      target.focus();
+      target.select?.();
+    }
+  }
+
+  function refreshContrast() {
+    const ratio = contrastRatio(state.bg, state.ink);
     const ok = ratio >= 4.5;
     mount(contrastBadge,
-      h('strong', {}, `فحص تباين WCAG 2.1 AA: ${ratio.toFixed(2)}:1 — ${ok ? 'ممتاز ومقروء' : 'تباين ضعيف (يُفضل 4.5:1 فأعلى)'}`),
+      h('span', {}, `تباين WCAG 2.1 AA: ${ratio.toFixed(2)}:1 — ${ok ? 'ممتاز ومطابق للمعيار ✓' : 'منخفض — يُنصح بالإصلاح التلقائي'}`),
       !ok && canManage ? h('button.qd-btn', {
         type: 'button',
         on: {
           click: () => {
-            const darkBg = hexLuminance(state.surface) < 0.35;
-            state.ink = darkBg ? '#f8fafc' : '#111827';
-            inkIn.value = state.ink;
-            refreshPreview();
+            state.ink = hexLuminance(state.bg) > 0.4 ? '#111827' : '#f8fafc';
+            markDirty(true);
+            refreshAll();
           },
         },
       }, 'إصلاح التباين تلقائياً') : null,
     );
     contrastBadge.classList.toggle('is-warn', !ok);
+  }
 
+  function refreshPreview() {
+    refreshContrast();
+    const fontDef = STUDIO_FONTS[state.fontFamily] || STUDIO_FONTS.ibm;
+    previewBox.classList.toggle('is-mobile', previewDevice === 'mobile');
+    previewBox.classList.toggle('is-desktop', previewDevice === 'desktop');
+    previewBox.setAttribute('data-preset', state.preset);
     previewBox.style.setProperty('--st-bg', state.bg);
     previewBox.style.setProperty('--st-surface', state.surface);
+    previewBox.style.setProperty('--st-soft', state.soft);
     previewBox.style.setProperty('--st-ink', state.ink);
     previewBox.style.setProperty('--st-accent', state.accent);
+    previewBox.style.setProperty('--st-accent-ink', state.accentInk);
+    previewBox.style.setProperty('--st-hero-bg', state.heroBg);
+    previewBox.style.setProperty('--st-font', fontDef.css);
+    previewBox.style.setProperty('--st-body-size', `${state.bodySize}px`);
+    previewBox.style.setProperty('--st-h-scale', String(state.headingScale));
+
+    const editable = (tag, cls, key, text) => h(`${tag}.${cls}.qd-st-editable`, {
+      'data-studio-edit': key,
+      title: 'اضغط للتعديل المباشر',
+      on: { click: () => jumpToLabelEdit(key) },
+    }, text);
+
     mount(previewBox,
-      state.announcement ? h('div.qd-st-prev-ann', {}, state.announcement) : null,
+      state.showAnnouncement && state.announcement
+        ? editable('div', 'qd-st-prev-ann', 'announcement', state.announcement)
+        : null,
+      h('div.qd-st-prev-header', {},
+        h('strong', {}, s.store_name || 'متجر قيد'),
+        h('span.qd-st-prev-cart-pill', {}, 'السلة (2)'),
+      ),
       h('div.qd-st-prev-hero', {},
-        h('span.qd-st-prev-tag', {}, THEME_PRESETS[state.preset]?.label || state.preset),
-        h('h3', {}, state.heroTitle || s.store_name || 'متجر قيد'),
-        h('p', {}, state.heroSubtitle),
-        h('span.qd-st-prev-cta', {}, state.ctaLabel || 'تصفح الآن'),
+        editable('span', 'qd-st-prev-tag', 'heroEyebrow', state.heroEyebrow),
+        editable('h3', 'qd-st-prev-h1', 'heroTitle', state.heroTitle || s.store_name || 'متجر قيد'),
+        editable('p', 'qd-st-prev-sub', 'heroSubtitle', state.heroSubtitle),
+        h('div.qd-st-prev-ctas', {},
+          editable('span', 'qd-st-prev-cta', 'ctaLabel', state.ctaLabel || 'تصفح الآن'),
+          state.ctaSecondary ? editable('span', 'qd-st-prev-cta-sec', 'ctaSecondary', state.ctaSecondary) : null,
+        ),
+        state.showTrustStrip ? h('div.qd-st-prev-trust', {},
+          editable('span', 'qd-st-prev-trust-item', 'trust1', state.trust1),
+          editable('span', 'qd-st-prev-trust-item', 'trust2', state.trust2),
+        ) : null,
+      ),
+      state.showCategories ? h('div.qd-st-prev-pills', {},
+        h('span.qd-st-prev-pill.is-active', {}, 'الكل'),
+        h('span.qd-st-prev-pill', {}, 'الأكثر مبيعاً'),
+        h('span.qd-st-prev-pill', {}, 'وصل حديثاً'),
+      ) : null,
+      h('div.qd-st-prev-sec-head', {},
+        editable('strong', 'qd-st-prev-sec-title', 'secProducts', state.secProducts),
       ),
       h('div.qd-st-prev-cards', {},
-        h('div.qd-st-prev-card', {}, h('strong', {}, 'منتج تجريبي 1'), h('span.qd-num', {}, `145.00 ${s.currency_label || 'د.ل'}`)),
-        h('div.qd-st-prev-card', {}, h('strong', {}, 'منتج تجريبي 2'), h('span.qd-num', {}, `210.00 ${s.currency_label || 'د.ل'}`)),
+        h('div.qd-st-prev-card', {},
+          h('div.qd-st-prev-card-top', {},
+            state.showStock ? h('span.qd-st-prev-stock', {}, 'متوفر') : h('span', {}),
+            state.showWishlist ? h('span.qd-st-prev-heart', {}, '♡') : null,
+          ),
+          h('strong', {}, 'منتج تجريبي 1'),
+          h('span.qd-num', {}, `145.00 ${s.currency_label || 'د.ل'}`),
+        ),
+        h('div.qd-st-prev-card', {},
+          h('div.qd-st-prev-card-top', {},
+            state.showStock ? h('span.qd-st-prev-stock', {}, 'باقي 2') : h('span', {}),
+            state.showWishlist ? h('span.qd-st-prev-heart', {}, '♡') : null,
+          ),
+          h('strong', {}, 'منتج تجريبي 2'),
+          h('span.qd-num', {}, `210.00 ${s.currency_label || 'د.ل'}`),
+        ),
       ),
+      h('div.qd-st-prev-footer', {},
+        editable('span', 'qd-st-prev-foot-txt', 'footerText', state.footerText || `© ${new Date().getFullYear()} ${s.store_name || 'متجر قيد'}`),
+      ),
+      previewDevice === 'mobile' && state.showMobileNav ? h(`div.qd-st-prev-dock.${state.mobileNavStyle === 'full_bar' ? 'is-full' : 'is-pill'}`, {},
+        h('span', {}, 'الرئيسية'),
+        h('span', {}, 'بحث'),
+        state.showWishlist ? h('span', {}, 'المفضلة') : null,
+        h('span', {}, 'تتبع'),
+        h('span.is-accent', {}, 'السلة'),
+      ) : null,
     );
   }
 
-  const presetBtns = Object.entries(THEME_PRESETS).map(([k, p]) =>
-    h('button.qd-card.qd-store-preset-card', {
-      type: 'button',
-      class: state.preset === k ? 'is-active' : '',
-      disabled: !canManage,
+  function renderTabs() {
+    tabBtns.forEach((btn, k) => btn.classList.toggle('is-active', k === activePanel));
+    deviceBtns.forEach((btn, k) => btn.classList.toggle('is-active', k === previewDevice));
+  }
+
+  function colorField(label, key) {
+    const pick = h('input.qd-input.qd-st-color-pick', {
+      type: 'color', value: state[key], disabled: !canManage,
+      'data-st-color': key,
       on: {
-        click: () => {
-          state.preset = k;
-          state.accent = p.accent;
-          state.bg = p.bg;
-          state.surface = p.surface;
-          state.ink = p.ink;
-          accentIn.value = p.accent;
-          bgIn.value = p.bg;
-          surfaceIn.value = p.surface;
-          inkIn.value = p.ink;
-          presetBtns.forEach((b) => b.classList.remove('is-active'));
-          presetBtns[Object.keys(THEME_PRESETS).indexOf(k)].classList.add('is-active');
+        input: (e) => {
+          state[key] = e.target.value;
+          hexIn.value = e.target.value;
+          markDirty(true);
           refreshPreview();
         },
       },
-    }, h('strong', {}, p.label), h('span.qd-muted', {}, p.desc)),
-  );
+    });
+    const hexIn = h('input.qd-input.qd-num', {
+      type: 'text', value: state[key], dir: 'ltr', disabled: !canManage,
+      on: {
+        change: (e) => {
+          const v = e.target.value.trim();
+          if (/^#[0-9a-f]{6}$/i.test(v)) {
+            state[key] = v;
+            pick.value = v;
+            markDirty(true);
+            refreshPreview();
+          }
+        },
+      },
+    });
+    return h('div.qd-field', {},
+      h('span', {}, label),
+      h('div.qd-st-color-row', {}, pick, hexIn),
+    );
+  }
 
-  [
-    [accentIn, 'accent'], [bgIn, 'bg'], [surfaceIn, 'surface'], [inkIn, 'ink'],
-    [heroTitleIn, 'heroTitle'], [heroSubIn, 'heroSubtitle'], [annIn, 'announcement'], [ctaIn, 'ctaLabel'],
-  ].forEach(([inp, key]) => inp.addEventListener('input', () => { state[key] = inp.value; refreshPreview(); }));
+  function toggleField(label, key) {
+    const chk = h('input', {
+      type: 'checkbox', checked: Boolean(state[key]), disabled: !canManage,
+      'data-st-sec': key,
+      on: {
+        change: () => {
+          state[key] = chk.checked;
+          markDirty(true);
+          refreshPreview();
+        },
+      },
+    });
+    return h('label.qd-store-chk.qd-st-toggle-row', {}, chk, h('span', {}, label));
+  }
+
+  function renderPanel() {
+    labelInputRefs.clear();
+
+    if (activePanel === 'presets') {
+      const indCards = Object.entries(INDUSTRY_PRESETS).map(([k, ip]) =>
+        h('button.qd-card.qd-store-preset-card', {
+          type: 'button',
+          'data-st-preset': k,
+          class: state.industryPreset === k ? 'is-active' : '',
+          disabled: !canManage,
+          on: {
+            click: () => {
+              state = { ...state, ...ip, industryPreset: k };
+              markDirty(true);
+              refreshAll();
+            },
+          },
+        }, h('strong', {}, ip.label), h('span.qd-muted', {}, ip.desc)),
+      );
+      const heroCards = Object.entries(THEME_PRESETS).map(([k, p]) =>
+        h('button.qd-card.qd-store-preset-card', {
+          type: 'button',
+          'data-hero-preset': k,
+          class: state.preset === k ? 'is-active' : '',
+          disabled: !canManage,
+          on: {
+            click: () => {
+              state.preset = k;
+              state.accent = p.accent;
+              state.bg = p.bg;
+              state.surface = p.surface;
+              state.ink = p.ink;
+              state.soft = k === 'dive' ? '#1e293b' : '#efece6';
+              state.heroBg = k === 'dive' ? '#070a10' : p.accent;
+              state.accentInk = hexLuminance(p.accent) > 0.5 ? '#111827' : '#ffffff';
+              markDirty(true);
+              refreshAll();
+            },
+          },
+        }, h('strong', {}, p.label), h('span.qd-muted', {}, p.desc)),
+      );
+      mount(panelMount,
+        h('h3.qd-st-subhead', {}, '1. قوالب الأنشطة الجاهزة (نقرة واحدة)'),
+        h('p.qd-muted', {}, 'يضبط الألوان والخطوط والمسمّيات تلقائياً حسب مجال متجرك، ثم يمكنك تعديل أي تفصيل بحرية.'),
+        h('div.qd-st-preset-2col', {}, ...indCards),
+        h('h3.qd-st-subhead', {}, '2. نمط العرض السينمائي (Runway / Arch / Dive)'),
+        h('div.qd-store-preset-grid', {}, ...heroCards),
+      );
+      return;
+    }
+
+    if (activePanel === 'colors') {
+      mount(panelMount,
+        h('h3.qd-st-subhead', {}, 'تخصيص 7 ألوان مستقلة للمتجر'),
+        h('div.qd-store-color-grid', {},
+          colorField('خلفية المتجر (Background)', 'bg'),
+          colorField('خلفية البطاقات (Surface)', 'surface'),
+          colorField('خلفية التذييل والفواصل (Soft)', 'soft'),
+          colorField('لون النصوص (Ink)', 'ink'),
+          colorField('اللون الأساسي (Accent)', 'accent'),
+          colorField('نص الأزرار (Accent Ink)', 'accentInk'),
+          colorField('خلفية الشريط العلوي (Hero/Bar)', 'heroBg'),
+        ),
+      );
+      return;
+    }
+
+    if (activePanel === 'fonts') {
+      const fontSel = h('select.qd-input', {
+        disabled: !canManage,
+        on: { change: (e) => { state.fontFamily = e.target.value; markDirty(true); refreshPreview(); } },
+      }, ...Object.entries(STUDIO_FONTS).map(([k, f]) => h('option', { value: k, selected: state.fontFamily === k }, f.label)));
+
+      const scaleVal = h('span.qd-num', {}, `${Math.round(state.headingScale * 100)}%`);
+      const scaleIn = h('input.qd-input', {
+        type: 'range', min: '0.85', max: '1.35', step: '0.05', value: String(state.headingScale), disabled: !canManage,
+        on: {
+          input: (e) => {
+            state.headingScale = Number(e.target.value);
+            scaleVal.textContent = `${Math.round(state.headingScale * 100)}%`;
+            markDirty(true);
+            refreshPreview();
+          },
+        },
+      });
+
+      const bodyVal = h('span.qd-num', {}, `${state.bodySize}px`);
+      const bodyIn = h('input.qd-input', {
+        type: 'range', min: '13', max: '18', step: '1', value: String(state.bodySize), disabled: !canManage,
+        on: {
+          input: (e) => {
+            state.bodySize = Number(e.target.value);
+            bodyVal.textContent = `${state.bodySize}px`;
+            markDirty(true);
+            refreshPreview();
+          },
+        },
+      });
+
+      mount(panelMount,
+        h('h3.qd-st-subhead', {}, 'استوديو الخطوط والأحجام (محلي بالكامل — بدون روابط خارجية)'),
+        h('label.qd-field', {}, h('span', {}, 'الخط المعتمد للمتجر'), fontSel),
+        h('label.qd-field', {}, h('div.qd-st-range-head', {}, h('span', {}, 'مقياس حجم العناوين'), scaleVal), scaleIn),
+        h('label.qd-field', {}, h('div.qd-st-range-head', {}, h('span', {}, 'حجم النص الأساسي'), bodyVal), bodyIn),
+      );
+      return;
+    }
+
+    if (activePanel === 'labels') {
+      const fields = [
+        ['announcement', 'شريط الإعلان العلوي', 'input'],
+        ['heroEyebrow', 'الوسم فوق العنوان (Eyebrow)', 'input'],
+        ['heroTitle', 'العنوان الرئيسي (Hero Title)', 'input'],
+        ['heroSubtitle', 'النص الترحيبي (Hero Subtitle)', 'textarea'],
+        ['ctaLabel', 'نص زر الدعوة الأساسي (CTA)', 'input'],
+        ['ctaSecondary', 'نص الزر الثانوي (واتساب)', 'input'],
+        ['secProducts', 'عنوان قسم المنتجات', 'input'],
+        ['trust1', 'شارة الثقة الأولى', 'input'],
+        ['trust2', 'شارة الثقة الثانية', 'input'],
+        ['footerText', 'نص التذييل (اتركه فارغاً للافتراضي)', 'input'],
+      ];
+      mount(panelMount,
+        h('h3.qd-st-subhead', {}, 'تعديل جميع مسمّيات المتجر (أو اضغط مباشرة على المعاينة)'),
+        ...fields.map(([key, label, kind]) => {
+          const inp = kind === 'textarea'
+            ? h('textarea.qd-input', {
+                id: `qdLbl_${key}`, rows: '2', disabled: !canManage,
+                on: { input: (e) => { state[key] = e.target.value; markDirty(true); refreshPreview(); } },
+              }, state[key] || '')
+            : h('input.qd-input', {
+                id: `qdLbl_${key}`, value: state[key] || '', disabled: !canManage,
+                on: { input: (e) => { state[key] = e.target.value; markDirty(true); refreshPreview(); } },
+              });
+          labelInputRefs.set(key, inp);
+          return h('label.qd-field', {}, h('span', {}, label), inp);
+        }),
+      );
+      return;
+    }
+
+    if (activePanel === 'sections') {
+      const dockSel = h('select.qd-input', {
+        disabled: !canManage,
+        on: { change: (e) => { state.mobileNavStyle = e.target.value; markDirty(true); refreshPreview(); } },
+      },
+        h('option', { value: 'floating_pill', selected: state.mobileNavStyle === 'floating_pill' }, 'شريط عائم أنيق (Floating Pill)'),
+        h('option', { value: 'full_bar', selected: state.mobileNavStyle === 'full_bar' }, 'شريط سفلي ممتد (Full Bar)'),
+      );
+      mount(panelMount,
+        h('h3.qd-st-subhead', {}, 'إظهار وإخفاء الأقسام وشريط الجوال'),
+        toggleField('إظهار شريط الإعلان العلوي', 'showAnnouncement'),
+        toggleField('إظهار شريط الثقة أسفل الهيرو', 'showTrustStrip'),
+        toggleField('إظهار أزرار فلترة التصنيفات', 'showCategories'),
+        toggleField('إظهار شارة التوفر المخزني على البطاقات', 'showStock'),
+        toggleField('تفعيل زر المفضلة (Wishlist) للزبائن', 'showWishlist'),
+        toggleField('تفعيل حركات GSAP وLenis السلسة', 'smoothMotion'),
+        toggleField('إظهار شريط التنقل السفلي على الجوال', 'showMobileNav'),
+        h('label.qd-field', {}, h('span', {}, 'نمط شريط التنقل السفلي للجوال'), dockSel),
+      );
+      return;
+    }
+
+    if (activePanel === 'ai') {
+      const briefIn = h('textarea.qd-input', {
+        rows: '3',
+        placeholder: 'مثال: بوتيك عطور فاخرة بلمسة ذهبية داكنة، أو متجر إلكترونيات وهواتف حديثة...',
+        disabled: !canManage,
+        on: { input: (e) => { aiBrief = e.target.value; } },
+      }, aiBrief);
+
+      const archSel = h('select.qd-input', {
+        on: { change: (e) => { posterArchetype = e.target.value; } },
+      },
+        h('option', { value: 'editorial_photo', selected: posterArchetype === 'editorial_photo' }, 'تصوير تحريري فاخر (Editorial Banner)'),
+        h('option', { value: 'studio_luxury', selected: posterArchetype === 'studio_luxury' }, 'تصوير ستوديو للمنتج (Luxury Studio)'),
+        h('option', { value: 'seasonal_offer', selected: posterArchetype === 'seasonal_offer' }, 'بوستر عرض موسمي (Seasonal Offer)'),
+      );
+      const subjIn = h('input.qd-input', {
+        value: posterSubject,
+        placeholder: 'مثال: عباية كريب ياباني أو عطر عود ملكي...',
+        on: { input: (e) => { posterSubject = e.target.value; } },
+      });
+
+      mount(panelMount,
+        h('h3.qd-st-subhead', {}, '1. المصمم الذكي للهوية (AI Theme Designer)'),
+        h('p.qd-muted', {}, 'اكتب وصفاً مختصراً لنشاطك ليقترح الاستوديو لوحة ألوان متوافقة مع WCAG AA ونصوصاً جاهزة.'),
+        briefIn,
+        h('div.qd-store-actions', {},
+          h('button.qd-btn-primary', {
+            type: 'button',
+            disabled: !canManage,
+            on: {
+              click: () => {
+                aiProposal = generateAiThemeProposal(aiBrief || s.store_name || '');
+                renderPanel();
+              },
+            },
+          }, 'توليد هوية مقترحة'),
+        ),
+        aiProposal ? h('div.qd-st-ai-card', {},
+          h('strong', {}, aiProposal.title),
+          h('div.qd-muted', {}, `${aiProposal.heroTitle} — تباين ${contrastRatio(aiProposal.bg, aiProposal.ink).toFixed(2)}:1`),
+          h('div.qd-store-actions', {},
+            h('button.qd-btn-primary', {
+              type: 'button',
+              on: {
+                click: () => {
+                  state = { ...state, ...aiProposal };
+                  markDirty(true);
+                  refreshAll();
+                  toast('تم تطبيق الهوية المقترحة على المعاينة — اضغط «حفظ المظهر ونشره» لاعتمادها', 'ok');
+                },
+              },
+            }, 'تطبيق المقترح على المعاينة'),
+          ),
+        ) : null,
+        h('h3.qd-st-subhead', {}, '2. مولّد برومبتات البوستر الإعلاني'),
+        h('label.qd-field', {}, h('span', {}, 'نمط البوستر'), archSel),
+        h('label.qd-field', {}, h('span', {}, 'اسم المنتج أو المجموعة'), subjIn),
+        h('div.qd-store-actions', {},
+          h('button.qd-btn', {
+            type: 'button',
+            on: {
+              click: () => {
+                generatedPosterPrompt = buildPosterPrompt(posterArchetype, posterSubject, s.store_name);
+                renderPanel();
+              },
+            },
+          }, 'توليد برومبت البوستر'),
+          generatedPosterPrompt ? h('button.qd-btn', {
+            type: 'button',
+            on: {
+              click: async () => {
+                try { await navigator.clipboard.writeText(generatedPosterPrompt); toast('تم نسخ البرومبت', 'ok'); }
+                catch { toast('انسخ النص من المربع أدناه', 'info'); }
+              },
+            },
+          }, 'نسخ البرومبت') : null,
+        ),
+        generatedPosterPrompt ? h('textarea.qd-input.qd-num', { rows: '3', dir: 'ltr', readonly: true }, generatedPosterPrompt) : null,
+      );
+    }
+  }
+
+  function refreshAll() {
+    renderTabs();
+    renderPanel();
+    refreshPreview();
+  }
+
+  const panelDefs = [
+    ['presets', 'قوالب جاهزة'],
+    ['colors', 'الألوان (7)'],
+    ['fonts', 'الخطوط'],
+    ['labels', 'المسمّيات'],
+    ['sections', 'الأقسام والجوال'],
+    ['ai', 'المصمم الذكي (AI)'],
+  ];
+
+  const tabsBar = h('div.qd-st-studio-tabs', {}, ...panelDefs.map(([k, lbl]) => {
+    const b = h('button.qd-st-studio-tab', {
+      type: 'button',
+      'data-st-panel': k,
+      on: { click: () => { activePanel = k; renderTabs(); renderPanel(); } },
+    }, lbl);
+    tabBtns.set(k, b);
+    return b;
+  }));
+
+  const devMobileBtn = h('button.qd-btn', {
+    type: 'button', 'data-st-dev': 'mobile',
+    on: { click: () => { previewDevice = 'mobile'; renderTabs(); refreshPreview(); } },
+  }, 'جوال 390px');
+  const devDesktopBtn = h('button.qd-btn', {
+    type: 'button', 'data-st-dev': 'desktop',
+    on: { click: () => { previewDevice = 'desktop'; renderTabs(); refreshPreview(); } },
+  }, 'كمبيوتر');
+  deviceBtns.set('mobile', devMobileBtn);
+  deviceBtns.set('desktop', devDesktopBtn);
+
+  const revertBtn = h('button.qd-btn', {
+    type: 'button',
+    disabled: !canManage,
+    on: {
+      click: () => {
+        state = buildInitialState();
+        markDirty(false);
+        refreshAll();
+        toast('تم التراجع إلى آخر مظهر منشور', 'info');
+      },
+    },
+  }, 'تراجع');
 
   const saveThemeBtn = h('button.qd-btn-primary', {
     type: 'button',
+    id: 'qdSaveThemeBtn',
     disabled: !canManage,
     on: {
       click: async () => {
@@ -565,9 +1142,10 @@ registerPage('store-theme', async (container) => {
             order_mode: s.order_mode || 'review',
             branch: s.default_branch_id || null,
             warehouse: s.default_warehouse_id || null,
-            theme_config: { ...state, showStock: showStockChk.checked, smoothMotion: motionChk.checked },
+            theme_config: { ...state },
           });
-          toast('تم حفظ مظهر المتجر (Theme Studio) بنجاح', 'ok');
+          markDirty(false);
+          toast('تم حفظ ونشر مظهر المتجر (Theme Studio) بنجاح', 'ok');
         } catch (err) {
           toast(err.message || 'تعذر حفظ المظهر', 'error');
         } finally {
@@ -577,33 +1155,27 @@ registerPage('store-theme', async (container) => {
     },
   }, 'حفظ المظهر ونشره');
 
-  refreshPreview();
+  mount(previewWrap, previewBox);
+  refreshAll();
+
   mount(container,
     h('div.qd-page-head', {},
-      h('div', {}, h('h1', {}, 'استوديو المظهر (Theme Studio)'), h('p.qd-muted', {}, 'أنماط أوربيت بوتيك السينمائية (Runway / Arch / Dive) مع معاينة حية وحارس تباين WCAG AA.')),
-      saveThemeBtn,
+      h('div', {},
+        h('div.qd-st-title-row', {}, h('h1', {}, 'استوديو المظهر الكامل (Theme Studio)'), statusBadge),
+        h('p.qd-muted', {}, 'تحكم شامل بالهوية، الألوان، الخطوط، المسمّيات، الأقسام، شريط الجوال، والمصمم الذكي مع معاينة حية.'),
+      ),
+      h('div.qd-store-actions', {}, devMobileBtn, devDesktopBtn, revertBtn, saveThemeBtn),
     ),
-    h('section.qd-store-preset-grid', {}, ...presetBtns),
     contrastBadge,
     h('div.qd-store-theme-split', {},
-      h('section.qd-card', {},
-        h('h2', {}, 'الألوان والنصوص'),
-        h('div.qd-store-color-grid', {},
-          h('label.qd-field', {}, h('span', {}, 'اللون الأساسي (Accent)'), accentIn),
-          h('label.qd-field', {}, h('span', {}, 'خلفية الصفحة'), bgIn),
-          h('label.qd-field', {}, h('span', {}, 'خلفية البطاقات'), surfaceIn),
-          h('label.qd-field', {}, h('span', {}, 'لون النص'), inkIn),
+      h('section.qd-card.qd-st-controls-card', {}, tabsBar, panelMount),
+      h('section.qd-card.qd-st-stage-card', {},
+        h('div.qd-st-stage-head', {},
+          h('strong', {}, 'معاينة المتجر الحية'),
+          h('span.qd-muted', {}, 'اضغط على أي نص في المعاينة لتعديله مباشرة'),
         ),
-        h('label.qd-field', {}, h('span', {}, 'شريط الإعلان العلوي'), annIn),
-        h('label.qd-field', {}, h('span', {}, 'العنوان الرئيسي (Hero Title)'), heroTitleIn),
-        h('label.qd-field', {}, h('span', {}, 'النص الترحيبي'), heroSubIn),
-        h('label.qd-field', {}, h('span', {}, 'نص زر الدعوة (CTA)'), ctaIn),
-        h('div.qd-store-form-footer', {},
-          h('label.qd-store-chk', {}, showStockChk, ' إظهار شارة التوفر المخزني للزبائن'),
-          h('label.qd-store-chk', {}, motionChk, ' تفعيل حركات GSAP وLenis السلسة'),
-        ),
+        previewWrap,
       ),
-      h('section.qd-card', {}, h('h2', {}, 'معاينة حية للواجهة'), previewBox),
     ),
   );
 });
@@ -836,7 +1408,8 @@ registerPage('store-recovery', async (container) => {
 
   async function load() {
     mount(wrap, h('div.qd-card', {}, skeleton(4)));
-    const data = await get(`/api/v2/companies/${co}/store/recovery`, { signal: routeSignal() });
+    const recRes = await get(`/api/v2/companies/${co}/store/recovery`, { signal: routeSignal() });
+    const data = recRes?.body || recRes || {};
     const carts = data.carts || [];
     const waitlist = data.waitlist || [];
 

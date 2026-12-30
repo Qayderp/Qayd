@@ -542,3 +542,23 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .st-btn, .st-btn-sm, .st-pill, .st-variant-chip { min-height: 44px; min-width: 44px; }
   .st-qty-btn { width: 44px; height: 44px; }
 }
+
+/* === Orbit-Grade Theme Hydration, Wishlist & Mobile Bottom Dock === */
+body { font-family: var(--st-font, 'IBM Plex Sans Arabic', system-ui, sans-serif); font-size: var(--st-body-size, 15px); }
+.st-announce { background: var(--st-hero-bg, var(--st-accent, #18181b)); color: #ffffff; }
+.st-btn-primary { color: var(--st-accent-ink, #ffffff); }
+.st-hero-card h1 { font-size: calc(clamp(1.6rem, 3.2vw, 2.5rem) * var(--st-h-scale, 1)); }
+.st-sec-heading { margin: 0 0 12px; font-size: calc(1.2rem * var(--st-h-scale, 1)); }
+.st-footer { background: var(--st-soft, transparent); }
+.st-wish-btn { position: absolute; top: 10px; left: 10px; min-width: 44px; min-height: 44px; border-radius: 999px; border: 1px solid rgba(128,128,128,0.22); background: var(--st-surface, #ffffff); color: var(--st-ink, #111827); font-size: 1.15rem; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.st-wish-btn.is-liked { color: #e11d48; border-color: rgba(225,29,72,0.4); }
+.st-mobile-dock { display: none; }
+@media (max-width: 768px) {
+  body { padding-bottom: 84px; }
+  .st-mobile-dock { display: flex; position: fixed; z-index: 40; align-items: center; justify-content: space-around; gap: 4px; background: var(--st-surface, #ffffff); border: 1px solid rgba(128,128,128,0.22); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
+  .st-mobile-dock.is-floating-pill { left: 12px; right: 12px; bottom: 12px; border-radius: 999px; padding: 6px 8px; }
+  .st-mobile-dock.is-full-bar { left: 0; right: 0; bottom: 0; border-radius: 0; padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)); border-inline: none; border-bottom: none; }
+  .st-dock-btn { min-height: 44px; padding: 6px 10px; border: none; background: transparent; color: var(--st-ink, #111827); font-size: 0.82rem; font-weight: 600; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+  .st-dock-btn.is-primary { background: var(--st-accent, #18181b); color: var(--st-accent-ink, #ffffff); }
+  .st-dock-badge { font-variant-numeric: tabular-nums; font-size: 0.75rem; opacity: 0.9; }
+}

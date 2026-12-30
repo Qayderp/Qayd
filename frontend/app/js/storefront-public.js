@@ -76,10 +76,40 @@ const state = {
   sessionKey: '',
   lastOrder: null,
   drawerOpen: false,
+  wishlist: [],
+  onlyWishlist: false,
 };
 
 function cartStorageKey() { return `qayd_store_cart_${state.slug || 'default'}`; }
 function sessionStorageKey() { return `qayd_store_sid_${state.slug || 'default'}`; }
+function wishStorageKey() { return `qayd_store_wish_${state.slug || 'default'}`; }
+
+function loadWishlist() {
+  try {
+    const raw = localStorage.getItem(wishStorageKey());
+    state.wishlist = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(state.wishlist)) state.wishlist = [];
+  } catch { state.wishlist = []; }
+}
+function saveWishlist() {
+  try { localStorage.setItem(wishStorageKey(), JSON.stringify(state.wishlist)); } catch {}
+}
+function updateWishBadges() {
+  document.querySelectorAll('[data-wish-badge]').forEach((n) => { n.textContent = String(state.wishlist.length); });
+}
+function toggleWishlist(prodId) {
+  const key = String(prodId);
+  const idx = state.wishlist.indexOf(key);
+  if (idx >= 0) {
+    state.wishlist.splice(idx, 1);
+    showToast('تمت الإزالة من المفضلة');
+  } else {
+    state.wishlist.push(key);
+    showToast('تمت الإضافة إلى المفضلة ♡');
+  }
+  saveWishlist();
+  updateWishBadges();
+}
 
 function loadCart() {
   try {
@@ -95,11 +125,19 @@ function loadCart() {
     }
     state.sessionKey = sid;
   } catch { state.sessionKey = `st-${Date.now().toString(36)}`; }
+  loadWishlist();
 }
 
 function saveCart() {
   try { localStorage.setItem(cartStorageKey(), JSON.stringify(state.cart)); } catch {}
 }
+
+const PUB_FONTS = {
+  ibm: "'IBM Plex Sans Arabic', system-ui, sans-serif",
+  readex: "'Readex Pro', 'IBM Plex Sans Arabic', system-ui, sans-serif",
+  editorial: "Georgia, 'Readex Pro', 'IBM Plex Sans Arabic', serif",
+  system: "system-ui, -apple-system, 'Segoe UI', sans-serif",
+};
 
 function applyTheme(store) {
   const th = store?.theme || {};
@@ -107,13 +145,22 @@ function applyTheme(store) {
   document.documentElement.setAttribute('data-preset', preset);
   const s = document.documentElement.style;
   if (/^#[0-9a-f]{6}$/i.test(th.accent || '')) s.setProperty('--st-accent', th.accent);
+  if (/^#[0-9a-f]{6}$/i.test(th.accentInk || '')) s.setProperty('--st-accent-ink', th.accentInk);
   if (/^#[0-9a-f]{6}$/i.test(th.bg || '')) s.setProperty('--st-bg', th.bg);
   if (/^#[0-9a-f]{6}$/i.test(th.surface || '')) s.setProperty('--st-surface', th.surface);
+  if (/^#[0-9a-f]{6}$/i.test(th.soft || '')) s.setProperty('--st-soft', th.soft);
   if (/^#[0-9a-f]{6}$/i.test(th.ink || '')) s.setProperty('--st-ink', th.ink);
+  if (/^#[0-9a-f]{6}$/i.test(th.heroBg || '')) s.setProperty('--st-hero-bg', th.heroBg);
+  if (PUB_FONTS[th.fontFamily]) s.setProperty('--st-font', PUB_FONTS[th.fontFamily]);
+  const bSize = Number(th.bodySize);
+  if (bSize >= 13 && bSize <= 18) s.setProperty('--st-body-size', `${bSize}px`);
+  const hScale = Number(th.headingScale);
+  if (hScale >= 0.85 && hScale <= 1.35) s.setProperty('--st-h-scale', String(hScale));
   document.title = store?.name ? `${store.name} — متجر قيد` : 'المتجر الإلكتروني — قيد';
 }
 
 async function initMotion() {
+  if (state.bundle?.store?.theme?.smoothMotion === false) return;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
   try {
     const { default: Lenis } = await import('/vendor/lenis.js');
@@ -555,8 +602,22 @@ function renderStore() {
   const gridEl = el('section', { class: 'st-grid', id: 'catalog' });
   const pillsWrap = el('div', { class: 'st-pills' });
 
+  const showStock = th.showStock !== false;
+  const showWishlist = th.showWishlist !== false;
+  const showCategories = th.showCategories !== false;
+  const showTrustStrip = th.showTrustStrip !== false;
+  const showAnnouncement = th.showAnnouncement !== false;
+  const showMobileNav = th.showMobileNav !== false;
+  const searchInput = el('input', {
+    class: 'st-input',
+    type: 'search',
+    placeholder: 'ابحث باسم الصنف أو العلامة...',
+    on: { input: (e) => { state.q = e.target.value; paintGrid(); } },
+  });
+
   function filteredProducts() {
     let list = products.slice();
+    if (state.onlyWishlist) list = list.filter((p) => state.wishlist.includes(String(p.id)));
     if (state.categoryId !== 'all') list = list.filter((p) => String(p.category_id) === String(state.categoryId));
     const q = state.q.trim().toLowerCase();
     if (q) list = list.filter((p) => `${p.name} ${p.code || ''} ${p.brand_name || ''} ${p.category_name || ''}`.toLowerCase().includes(q));
@@ -567,17 +628,25 @@ function renderStore() {
 
   function paintPills() {
     const allCats = [{ id: 'all', name: `الكل (${products.length})` }, ...categories];
-    mount(pillsWrap, ...allCats.map((c) => el('button', {
+    const btns = allCats.map((c) => el('button', {
       type: 'button',
-      class: `st-pill${String(state.categoryId) === String(c.id) ? ' is-active' : ''}`,
-      on: { click: () => { state.categoryId = c.id; paintPills(); paintGrid(); } },
-    }, c.name)));
+      class: `st-pill${!state.onlyWishlist && String(state.categoryId) === String(c.id) ? ' is-active' : ''}`,
+      on: { click: () => { state.onlyWishlist = false; state.categoryId = c.id; paintPills(); paintGrid(); } },
+    }, c.name));
+    if (showWishlist) {
+      btns.push(el('button', {
+        type: 'button',
+        class: `st-pill${state.onlyWishlist ? ' is-active' : ''}`,
+        on: { click: () => { state.onlyWishlist = !state.onlyWishlist; paintPills(); paintGrid(); } },
+      }, 'المفضلة ♡ ', el('span', { 'data-wish-badge': '1' }, String(state.wishlist.length))));
+    }
+    mount(pillsWrap, ...btns);
   }
 
   function paintGrid() {
     const items = filteredProducts();
     if (!items.length) {
-      mount(gridEl, el('div', { class: 'st-empty' }, el('strong', {}, 'لا توجد أصناف مطابقة للبحث حالياً')));
+      mount(gridEl, el('div', { class: 'st-empty' }, el('strong', {}, state.onlyWishlist ? 'قائمة المفضلة فارغة حالياً' : 'لا توجد أصناف مطابقة للبحث حالياً')));
       return;
     }
     mount(gridEl, ...items.map((p) => {
@@ -585,13 +654,20 @@ function renderStore() {
       const totalAvail = variants.reduce((s, v) => s + Math.max(0, Number(v.available_qty || 0)), 0);
       const firstAvail = variants.find((v) => Number(v.available_qty || 0) > 0) || variants[0];
       const hasMulti = variants.length > 1;
+      const isLiked = state.wishlist.includes(String(p.id));
       return el('article', { class: 'st-card' },
         el('div', { class: 'st-card-media', on: { click: () => openProductModal(p) } },
           p.image_url ? el('img', { src: p.image_url, alt: p.name, loading: 'lazy' }) : el('span', { class: 'st-card-placeholder' }, (p.name || 'ق').slice(0, 1)),
           el('div', { class: 'st-card-badges' },
             p.badge ? el('span', { class: 'st-badge' }, p.badge) : null,
-            totalAvail <= 0 ? el('span', { class: 'st-badge st-badge-out' }, 'نفد المخزون') : (totalAvail <= 3 ? el('span', { class: 'st-badge st-badge-low' }, `متبقي ${totalAvail}`) : null),
+            showStock && totalAvail <= 0 ? el('span', { class: 'st-badge st-badge-out' }, 'نفد المخزون') : (showStock && totalAvail <= 3 ? el('span', { class: 'st-badge st-badge-low' }, `متبقي ${totalAvail}`) : null),
           ),
+          showWishlist ? el('button', {
+            type: 'button',
+            class: `st-wish-btn${isLiked ? ' is-liked' : ''}`,
+            'aria-label': isLiked ? 'إزالة من المفضلة' : 'إضافة للمفضلة',
+            on: { click: (e) => { e.stopPropagation(); toggleWishlist(p.id); paintGrid(); } },
+          }, isLiked ? '♥' : '♡') : null,
         ),
         el('div', { class: 'st-card-body' },
           el('div', { class: 'st-card-meta' }, [p.category_name, p.brand_name].filter(Boolean).join(' · ') || 'منتج متاح'),
@@ -617,9 +693,10 @@ function renderStore() {
 
   const freeAt = Number(store.free_shipping_threshold || 0);
   const wa = waHref(store.whatsapp_phone, `مرحباً ${store.name}، لدي استفسار حول المنتجات`);
+  const annText = th.announcement || (freeAt > 0 ? `توصيل مجاني للطلبات فوق ${fmtMoney(freeAt, cur)} — الدفع عند الاستلام في جميع مدن ليبيا` : '');
 
   mount(root,
-    freeAt > 0 ? el('div', { class: 'st-announce' }, `توصيل مجاني للطلبات فوق ${fmtMoney(freeAt, cur)} — الدفع عند الاستلام في جميع مدن ليبيا`) : null,
+    showAnnouncement && annText ? el('div', { class: 'st-announce' }, annText) : null,
     el('header', { class: 'st-header' },
       el('div', { class: 'st-container st-header-inner' },
         el('div', { class: 'st-brand' },
@@ -638,28 +715,24 @@ function renderStore() {
     el('main', { class: 'st-container' },
       el('section', { class: 'st-hero' },
         el('div', { class: 'st-hero-card' },
-          el('span', { class: 'st-hero-eyebrow' }, store.order_mode === 'auto_reserve' ? 'حجز فوري مباشر من المخزون' : 'توصيل لكل مدن ليبيا · دفع عند الاستلام'),
+          el('span', { class: 'st-hero-eyebrow' }, th.heroEyebrow || (store.order_mode === 'auto_reserve' ? 'حجز فوري مباشر من المخزون' : 'توصيل لكل مدن ليبيا · دفع عند الاستلام')),
           el('h1', {}, th.heroTitle || store.name),
           el('p', { class: 'st-hero-sub' }, th.heroSubtitle || store.tagline || 'أسعار ومخزون محدث لحظياً مباشرة من منظومة قيد.'),
           el('div', { class: 'st-hero-cta' },
-            el('a', { class: 'st-btn st-btn-primary', href: '#catalog' }, 'تصفح التشكيلة الآن'),
-            wa ? el('a', { class: 'st-btn', href: wa }, 'تواصل عبر واتساب') : null,
+            el('a', { class: 'st-btn st-btn-primary', href: '#catalog' }, th.ctaLabel || 'تصفح التشكيلة الآن'),
+            wa ? el('a', { class: 'st-btn', href: wa }, th.ctaSecondary || 'تواصل عبر واتساب') : null,
           ),
-          el('div', { class: 'st-trust-strip' },
-            el('span', {}, '✓ دفع آمن عند الاستلام'),
-            el('span', {}, '✓ مخزون وأسعار محدثة لحظياً'),
+          showTrustStrip ? el('div', { class: 'st-trust-strip' },
+            el('span', {}, th.trust1 || '✓ دفع آمن عند الاستلام'),
+            el('span', {}, th.trust2 || '✓ مخزون وأسعار محدثة لحظياً'),
             el('span', {}, '✓ تتبع مباشر لحالة الطلب'),
-          ),
+          ) : null,
         ),
       ),
       el('section', { class: 'st-toolbar' },
+        th.secProducts ? el('h2', { class: 'st-sec-heading' }, th.secProducts) : null,
         el('div', { class: 'st-toolbar-row' },
-          el('div', { class: 'st-search-wrap' }, el('input', {
-            class: 'st-input',
-            type: 'search',
-            placeholder: 'ابحث باسم الصنف أو العلامة...',
-            on: { input: (e) => { state.q = e.target.value; paintGrid(); } },
-          })),
+          el('div', { class: 'st-search-wrap' }, searchInput),
           el('div', { class: 'st-sort-wrap' }, el('select', {
             class: 'st-select',
             'aria-label': 'ترتيب المنتجات',
@@ -670,18 +743,29 @@ function renderStore() {
             el('option', { value: 'price_desc' }, 'السعر: من الأعلى للأقل'),
           )),
         ),
-        pillsWrap,
+        showCategories ? pillsWrap : null,
       ),
       gridEl,
     ),
     el('footer', { class: 'st-footer' },
       el('div', { class: 'st-container st-footer-inner' },
-        el('span', {}, `© ${new Date().getFullYear()} ${store.name} — يعمل بمنظومة قيد`),
+        el('span', {}, th.footerText || `© ${new Date().getFullYear()} ${store.name} — يعمل بمنظومة قيد`),
         wa ? el('a', { class: 'st-btn st-btn-sm', href: wa }, 'خدمة الزبائن واتساب') : null,
       ),
     ),
+    showMobileNav ? el('nav', {
+      class: `st-mobile-dock ${th.mobileNavStyle === 'full_bar' ? 'is-full-bar' : 'is-floating-pill'}`,
+      'aria-label': 'التنقل السريع',
+    },
+      el('button', { type: 'button', class: 'st-dock-btn', on: { click: () => { state.onlyWishlist = false; paintPills(); paintGrid(); window.scrollTo({ top: 0, behavior: 'smooth' }); } } }, 'الرئيسية'),
+      el('button', { type: 'button', class: 'st-dock-btn', on: { click: () => { searchInput.scrollIntoView({ behavior: 'smooth', block: 'center' }); searchInput.focus(); } } }, 'بحث'),
+      showWishlist ? el('button', { type: 'button', class: 'st-dock-btn', on: { click: () => { state.onlyWishlist = !state.onlyWishlist; paintPills(); paintGrid(); gridEl.scrollIntoView({ behavior: 'smooth' }); } } }, 'المفضلة ', el('span', { class: 'st-dock-badge', 'data-wish-badge': '1' }, String(state.wishlist.length))) : null,
+      el('button', { type: 'button', class: 'st-dock-btn', on: { click: () => openTrackModal() } }, 'تتبع'),
+      el('button', { type: 'button', class: 'st-dock-btn is-primary', on: { click: openCartDrawer } }, 'السلة ', el('span', { class: 'st-dock-badge', 'data-cart-badge': '1' }, '0')),
+    ) : null,
   );
   updateCartBadges();
+  updateWishBadges();
 }
 
 async function boot() {
