@@ -1,6 +1,7 @@
 
 // مسارات v2 المعلنة. مسار بلا صف لا يعمل (R3-02 §10).
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { AuthService } from '../auth/service.js';
 import { decodeToken, normalizeEmail } from '../auth/tokens.js';
 import { COMPANY_READS, readSql } from '../authz/registry.js';
@@ -477,9 +478,25 @@ export function createHandler({ pool, config, log = () => {} }) {
       if (status === 500) log({ level: 'error', event: 'internal', request_id: started.id, code: String(err.code || err.name) });
     }
     const text = status === 304 ? '' : (serialized ?? JSON.stringify(body));
-    if (status !== 304) headers['Content-Length'] = Buffer.byteLength(text);
+    let payload = text;
+    if (status !== 304) {
+      const rawBytes = Buffer.byteLength(text);
+      if (rawBytes >= 1024 && req.method !== 'HEAD') {
+        const ae = String(req.headers['accept-encoding'] || '').toLowerCase();
+        if (ae.includes('br')) {
+          payload = zlib.brotliCompressSync(text, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } });
+          headers['Content-Encoding'] = 'br';
+          headers.Vary = 'Accept-Encoding';
+        } else if (ae.includes('gzip')) {
+          payload = zlib.gzipSync(text, { level: 6 });
+          headers['Content-Encoding'] = 'gzip';
+          headers.Vary = 'Accept-Encoding';
+        }
+      }
+      headers['Content-Length'] = Buffer.isBuffer(payload) ? payload.length : rawBytes;
+    }
     res.writeHead(status, headers);
-    res.end(text);
+    res.end(req.method === 'HEAD' ? undefined : payload);
     log({ level: 'info', event: 'request', request_id: started.id, method: req.method, route: started.route, status, code,
       latency_ms: Number((process.hrtime.bigint() - started.at) / 1000n) / 1000 });
   }

@@ -2,6 +2,7 @@
 // لا قراءة لأي ملف بلا تحقّق realpath داخل جذر معلوم: لا مسار رمزي ولا ../ يخرج منه.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ERRORS } from '../errors.js';
@@ -25,8 +26,16 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
+const COMPRESSIBLE_EXT = new Set(['.html', '.js', '.css', '.svg', '.json']);
 const MAX_STATIC_CACHE = 256;
 const staticCache = new Map();
+
+function pickEncoding(req) {
+  const ae = String(req.headers['accept-encoding'] || '').toLowerCase();
+  if (ae.includes('br')) return 'br';
+  if (ae.includes('gzip')) return 'gzip';
+  return null;
+}
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'";
 
@@ -89,20 +98,23 @@ export function serveStatic(req, res, pathname, { https = false } = {}) {
   const ext = path.extname(real).toLowerCase();
   const mime = MIME[ext];
   if (!mime) throw new StaticError(404);
-  const cached = staticCache.get(real);
-  let body;
-  let etag;
-  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
-    body = cached.body;
-    etag = cached.etag;
-  } else {
-    body = fs.readFileSync(real);
-    etag = `"${crypto.createHash('sha256').update(body).digest('base64url')}"`;
+  let entry = staticCache.get(real);
+  if (!entry || entry.mtimeMs !== stat.mtimeMs || entry.size !== stat.size) {
+    const raw = fs.readFileSync(real);
+    const etag = `"${crypto.createHash('sha256').update(raw).digest('base64url')}"`;
+    const compressible = COMPRESSIBLE_EXT.has(ext) && raw.length >= 1024;
+    const br = compressible ? zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }) : null;
+    const gzip = compressible ? zlib.gzipSync(raw, { level: 6 }) : null;
+    entry = { mtimeMs: stat.mtimeMs, size: stat.size, raw, br, gzip, etag };
     if (staticCache.size >= MAX_STATIC_CACHE) {
       staticCache.delete(staticCache.keys().next().value);
     }
-    staticCache.set(real, { mtimeMs: stat.mtimeMs, size: stat.size, body, etag });
+    staticCache.set(real, entry);
   }
+  const enc = entry.br || entry.gzip ? pickEncoding(req) : null;
+  const body = enc === 'br' && entry.br ? entry.br : (enc === 'gzip' && entry.gzip ? entry.gzip : entry.raw);
+  const usedEnc = body === entry.br ? 'br' : (body === entry.gzip ? 'gzip' : null);
+  const etag = entry.etag;
   const cacheControl = ext === '.html'
     ? 'no-cache'
     : (ext === '.woff2' ? 'public, max-age=31536000, immutable' : 'public, max-age=300, must-revalidate');
@@ -117,6 +129,8 @@ export function serveStatic(req, res, pathname, { https = false } = {}) {
     'Cross-Origin-Opener-Policy': 'same-origin',
     ETag: etag,
     'Cache-Control': cacheControl,
+    ...(COMPRESSIBLE_EXT.has(ext) ? { Vary: 'Accept-Encoding' } : {}),
+    ...(usedEnc ? { 'Content-Encoding': usedEnc } : {}),
   };
   if (req.headers['if-none-match'] === etag) {
     res.writeHead(304, headers);

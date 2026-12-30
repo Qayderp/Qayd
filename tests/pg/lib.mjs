@@ -6,14 +6,14 @@ import { execFileSync, spawn } from 'node:child_process';
 
 const IS_WIN = process.platform === 'win32';
 const DEFAULT_PG_BIN = 'C:/Program Files/PostgreSQL/16/bin';
+const REQUIRED_BINS = ['initdb', 'pg_ctl', 'psql', 'pg_dump', 'pg_restore'];
 
 function exeName(base) {
   return IS_WIN ? `${base}.exe` : base;
 }
 
-export function resolvePgBin() {
-  const binDir = process.env.PG_BIN || DEFAULT_PG_BIN;
-  const bins = {
+function buildBins(binDir) {
+  return {
     binDir,
     initdb: path.join(binDir, exeName('initdb')),
     pgCtl: path.join(binDir, exeName('pg_ctl')),
@@ -21,13 +21,60 @@ export function resolvePgBin() {
     pgDump: path.join(binDir, exeName('pg_dump')),
     pgRestore: path.join(binDir, exeName('pg_restore')),
   };
-  for (const [k, p] of Object.entries(bins)) {
+}
+
+function hasAllBins(binDir) {
+  return Boolean(binDir) && REQUIRED_BINS.every((b) => fs.existsSync(path.join(binDir, exeName(b))));
+}
+
+function candidatePgDirs() {
+  const pathDirs = (process.env.PATH || process.env.Path || '')
+    .split(path.delimiter)
+    .filter(Boolean);
+  if (IS_WIN) {
+    return [
+      'C:/Program Files/PostgreSQL/16/bin',
+      'C:/Program Files/PostgreSQL/17/bin',
+      ...pathDirs,
+    ];
+  }
+  return [
+    ...pathDirs,
+    '/usr/lib/postgresql/17/bin',
+    '/usr/lib/postgresql/16/bin',
+    '/opt/homebrew/opt/postgresql@17/bin',
+    '/opt/homebrew/opt/postgresql@16/bin',
+    '/usr/local/opt/postgresql@16/bin',
+    path.join(os.homedir(), 'pg16', 'bin'),
+  ];
+}
+
+// يكتشف مجلد ثنائيات PostgreSQL تلقائياً عبر PG_BIN أو PATH أو المسارات القياسية لـ Windows/Linux/macOS
+export function resolvePgBin() {
+  if (process.env.PG_BIN) {
+    const bins = buildBins(process.env.PG_BIN);
+    for (const [k, p] of Object.entries(bins)) {
+      if (k === 'binDir') continue;
+      if (!fs.existsSync(p)) {
+        throw new Error(`Missing PostgreSQL binary (${k}): ${p}`);
+      }
+    }
+    return bins;
+  }
+  const seen = new Set();
+  for (const dir of candidatePgDirs()) {
+    if (!dir || seen.has(dir)) continue;
+    seen.add(dir);
+    if (hasAllBins(dir)) return buildBins(dir);
+  }
+  const fallback = buildBins(DEFAULT_PG_BIN);
+  for (const [k, p] of Object.entries(fallback)) {
     if (k === 'binDir') continue;
     if (!fs.existsSync(p)) {
-      throw new Error(`Missing PostgreSQL binary (${k}): ${p}`);
+      throw new Error(`Missing PostgreSQL binary (${k}): ${p} (set PG_BIN or add PostgreSQL >=16 bin to PATH)`);
     }
   }
-  return bins;
+  return fallback;
 }
 
 export function cleanEnv(extra = {}) {
@@ -35,6 +82,9 @@ export function cleanEnv(extra = {}) {
     PATH: process.env.PATH || process.env.Path || '',
     PGCLIENTENCODING: 'UTF8',
   };
+  if (process.env.HOME) env.HOME = process.env.HOME;
+  if (process.env.LD_LIBRARY_PATH) env.LD_LIBRARY_PATH = process.env.LD_LIBRARY_PATH;
+  if (process.env.DYLD_LIBRARY_PATH) env.DYLD_LIBRARY_PATH = process.env.DYLD_LIBRARY_PATH;
   if (process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
   if (process.env.TEMP) env.TEMP = process.env.TEMP;
   if (process.env.TMP) env.TMP = process.env.TMP;

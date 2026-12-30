@@ -62,7 +62,31 @@ export function render() {
     onChange?.(section);
     return;
   }
-  renderPage(container, section);
+  const renderRouteError = (err) => {
+    if (!container || err?.name === 'AbortError') return;
+    const card = document.createElement('section');
+    card.className = 'qd-card qd-error-state';
+    card.setAttribute('role', 'alert');
+    const title = document.createElement('h2');
+    title.textContent = 'تعذّر تحميل هذه الصفحة';
+    const msg = document.createElement('p');
+    msg.textContent = (err && err.message) ? String(err.message) : 'حدث خطأ غير متوقع أثناء جلب البيانات.';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'qd-btn qd-btn-primary';
+    btn.textContent = 'إعادة المحاولة';
+    btn.addEventListener('click', () => render());
+    card.append(title, msg, btn);
+    container.replaceChildren(card);
+  };
+  try {
+    const maybePromise = renderPage(container, section);
+    if (maybePromise && typeof maybePromise.then === 'function') {
+      maybePromise.catch(renderRouteError);
+    }
+  } catch (err) {
+    renderRouteError(err);
+  }
   pageEnter(container);
   onChange?.(section);
 }

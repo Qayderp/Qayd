@@ -777,7 +777,7 @@ dialog.qd-dialog.qp-wide-dlg { max-width: 980px; }
 .qd-or-tab { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--ds-border); border-radius: var(--ds-radius-pill); background: var(--ds-surface); color: var(--ds-text-secondary); font: inherit; font-weight: 600; cursor: pointer; }
 .qd-or-tab.qd-on { background: var(--ds-accent); color: var(--ds-accent-fg); border-color: var(--ds-accent); }
 .qd-or-n { font-size: var(--ds-text-xs); background: var(--ds-surface-subtle); color: var(--ds-text-secondary); border-radius: var(--ds-radius-pill); padding: 0 7px; }
-.qd-or-tab.qd-on .qd-or-n { background: rgba(255, 255, 255, 0.25); color: inherit; }
+.qd-or-tab.qd-on .qd-or-n { background: rgba(0, 0, 0, 0.28); color: #ffffff; }
 .qd-or-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
 .qd-or-filters input[type="search"] { flex: 1 1 240px; min-height: 44px; }
 .qd-or-filters select { min-height: 44px; max-width: 240px; }
@@ -2172,4 +2172,75 @@ html.t-cloud .qd-hero-card { border-color: var(--ds-border); }
   .qd-filters-row > .qd-field { flex: 1 1 100%; min-width: 0; }
   .qd-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .qd-kpi-box strong { font-size: 1.05rem; }
+}
+
+
+/* ==========================================================================
+   Batch 3 — UX/UI Craft, Mobile Ergonomics (>=44px) & Dark-Mode Accessibility
+   ========================================================================== */
+
+/* 1. Native dark controls (date picker calendar icons, selects, scrollbars) */
+html.dark {
+  color-scheme: dark;
+}
+
+/* 2. Eliminate duplicate horizontal sub-tab bar on desktop when sidebar submenu is open */
+@media (min-width: 769px) {
+  .qd-shell:not(.is-sidebar-collapsed) .qd-section-tabs-wrap {
+    display: none;
+  }
+}
+
+/* 3. Mobile ergonomics (390x844): 2-row compact topbar, >=44px touch targets, safe FAB clearance */
+@media (max-width: 768px) {
+  .qd-topbar {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+  .qd-topbar .qd-brand {
+    order: 1;
+    flex: 0 0 auto;
+  }
+  .qd-topbar-spacer {
+    order: 2;
+    flex: 1 1 auto;
+  }
+  .qd-topbar > .qd-icon-btn,
+  .qd-topbar .qd-user-menu {
+    order: 3;
+    flex: 0 0 auto;
+  }
+  .qd-topbar .qd-icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+  }
+  .qd-topbar .qd-company-select,
+  .qd-topbar .qd-branch-select {
+    order: 4;
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+    min-height: 44px;
+    height: 44px;
+    padding: 0 10px;
+    font-size: 16px;
+  }
+  .qd-section-tab {
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+  .qd-content {
+    padding-bottom: calc(116px + env(safe-area-inset-bottom, 0px));
+  }
+  .qd-table-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* 4. Improved dark-mode contrast for zero/negative stock indicators */
+html.dark .qd-stock-zero,
+html.dark .qd-num-neg,
+html.dark .text-danger {
+  color: #fca5a5;
 }

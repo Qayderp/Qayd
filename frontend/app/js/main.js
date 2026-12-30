@@ -361,6 +361,14 @@ function renderShell() {
       if (tabKey !== activeTabKey) {
         activeTabKey = tabKey;
         paintNav();
+      } else {
+        // تحديث الرابط النشط داخل القائمة الجانبية عند التنقل بين أقسام التبويب نفسه
+        sidebarEl.querySelectorAll('a.qd-sub-link').forEach((link) => {
+          const isCur = link.getAttribute('href') === activePath;
+          link.classList.toggle('active', isCur);
+          if (isCur) link.setAttribute('aria-current', 'page');
+          else link.removeAttribute('aria-current');
+        });
       }
       paintSections();
       recordRecentRoute(section);
