@@ -119,7 +119,9 @@ registerPage('pos-pins', (container) => {
         h('td.line', { 'data-l': 'العضو' }, h('b', {}, m.display_name), m.status !== 'active' ? h('span.qd-chip', {}, m.status) : null),
         h('td.line', { 'data-l': 'الرمز' }, h(`span.qd-chip.${PIN[m.pin]?.[1] || ''}`, {}, PIN[m.pin]?.[0] || m.pin)),
         h('td.line', { 'data-l': 'عُيّن في' }, m.pin_set_at ? dateTime(m.pin_set_at) : '—'),
-        h('td', {}, m.pin !== 'none' ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => clear(m) } }, 'مسح الرمز') : null))))) : h('p.qp-empty', {}, 'لا أعضاء.'));
+        h('td', {}, h('div.qd-modal-actions', {},
+          m.status === 'active' ? h('button.qd-btn-primary', { type: 'button', on: { click: async () => { if (await setMyPin(m)) load(); } } }, m.pin === 'none' ? 'تعيين رمز' : 'تغيير الرمز') : null,
+          m.pin !== 'none' ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => clear(m) } }, 'مسح الرمز') : null)))))) : h('p.qp-empty', {}, 'لا أعضاء.'));
   }
   async function clear(m) {
     const reason = await askReason(`مسح رمز ${m.display_name}`, 'يُمسح الرمز فلا يدخل نقطة البيع حتى يعيّن رمزاً جديداً بنفسه.', 'امسح الرمز', true);

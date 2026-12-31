@@ -197,10 +197,11 @@ export const COMMANDS = {
   'devices.assign': company({ device: uuid, register: uuid, reason }, { needsVersion: true }),
   'devices.unassign': company({ device: uuid, reason }, { needsVersion: true }),
   'devices.set_status': company({ device: uuid, status: oneOf('active', 'suspended', 'revoked'), reason: required }, { needsVersion: true }),
-  'pins.set': company({ pin: pinText }, { dbKeys: ['pinHash'], prepare: async (p, x) => {
+  'pins.set': company({ pin: pinText, membership: optional(uuid) }, { dbKeys: ['pinHash', 'membership'], prepare: async (p, x) => {
     const problem = pinProblem(p.pin);
     if (problem) throw Object.assign(new HttpError(422, problem), { field: 'pin' });
-    return { pinHash: await hashPin(x.hasher, p.pin, pinSalt(x.config.hmacKey, x.companyId, x.operationId)) };
+    const pinHash = await hashPin(x.hasher, p.pin, pinSalt(x.config.hmacKey, x.companyId, x.operationId));
+    return p.membership ? { pinHash, membership: p.membership } : { pinHash };
   } }),
   'pins.clear': company({ membership: uuid, reason: required }),
   'catalog.define_attribute': company({ key, name: text(1, 60), values: list(text(1, 60), 200) }),

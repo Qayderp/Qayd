@@ -2,7 +2,7 @@
 import { h, mount } from '../dom.js';
 import { money } from '../format.js';
 import { accountingError } from '../labels.js';
-import { command } from '../api.js';
+import { command, post } from '../api.js';
 import { getState } from '../state.js';
 import { openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
@@ -14,9 +14,54 @@ export const cbase = () => `/api/v2/companies/${getState().companyId}`;
  * أمر شركة من شاشات الإدارة والمشرف: يعيد جسم الرد ({ id, type, version, result: {…}, code? }) أو null بعد عرض الخطأ.
  * expectedVersion للأوامر ذات النسخة، وmsg وعاء اختياري للخطأ بدل الإشعار.
  */
+/** نافذة تأكيد الهوية عند REAUTH_REQUIRED (كلمة المرور + رمز التحقق إن كان MFA مفعّلاً). */
+async function promptReauth() {
+  const needsCode = Boolean(getState().user?.mfa);
+  return openDialog((panel, close) => {
+    const pass = h('input', { type: 'password', autocomplete: 'current-password', required: true });
+    const code = needsCode ? h('input', { type: 'text', inputmode: 'numeric', maxlength: '6', autocomplete: 'one-time-code', dir: 'ltr', required: true }) : null;
+    const err = h('p.qp-perr', { role: 'alert' });
+    let busy = false;
+    mount(panel, [
+      h('h2', {}, 'تأكيد هويتك'),
+      h('p.qd-muted', {}, 'لحماية الرمز السري، أدخل كلمة مرور حسابك للتأكيد.'),
+      h('form', {
+        on: {
+          submit: async (e) => {
+            e.preventDefault();
+            if (busy) return;
+            busy = true;
+            err.textContent = '';
+            try {
+              await post('/api/v2/auth/reauth', { password: pass.value, ...(code ? { code: code.value.trim() } : {}) });
+              close(true);
+            } catch (x) {
+              busy = false;
+              err.textContent = x?.message || 'كلمة المرور غير صحيحة.';
+            }
+          },
+        },
+      },
+        h('label.qd-inv-field', {}, h('span', {}, 'كلمة المرور'), pass),
+        needsCode ? h('label.qd-inv-field', {}, h('span', {}, 'رمز التحقق (MFA)'), code) : null,
+        err,
+        h('div.qd-modal-actions', {},
+          h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(false) } }, 'إلغاء'),
+          h('button.qd-btn-primary', { type: 'submit' }, 'تأكيد'))),
+    ]);
+    setTimeout(() => pass.focus(), 30);
+  });
+}
+
 export async function run(type, payload, { expectedVersion, msg, intent } = {}) {
   if (msg) mount(msg, []);
-  const r = await command(`${cbase()}/commands/${type}`, payload, { intent: intent || `${type}:${JSON.stringify(payload)}`, expectedVersion });
+  const call = () => command(`${cbase()}/commands/${type}`, payload, { intent: intent || `${type}:${JSON.stringify(payload)}`, expectedVersion });
+  let r = await call();
+  if (!r.ok && !r.unknown && r.error?.code === 'REAUTH_REQUIRED') {
+    const confirmed = await promptReauth();
+    if (!confirmed) return null;
+    r = await call();
+  }
   // جسم الرد { result: {type,id,version}, code? }: يُعاد كما هو (الرمز المكشوف في أعلاه) مع id وtype وversion في أعلاه أيضاً،
   // فيصلح r.id وr.result?.id كلاهما (كما في finance-common).
   if (r.ok) { const body = r.result || {}; return body.result ? { ...body.result, ...body } : body; }
@@ -245,13 +290,14 @@ export const ACTION = {
   return_late: 'مرتجع خارج المهلة', return_non_returnable: 'إرجاع صنف لا يُرجع', refund_card_as_cash: 'رد مدفوع البطاقة نقداً',
 };
 
-/** نافذة تعيين رمزي السري (6 أرقام) بأمر pins.set. */
-export async function setMyPin() {
+/** نافذة تعيين الرمز السري (6 أرقام) لنفسي أو لعضو محدد بأمر pins.set. */
+export async function setMyPin(target = null) {
+  const title = target?.display_name ? `تعيين رمز سري لـ ${target.display_name}` : 'رمزي السري لنقطة البيع';
   const pin = await openDialog((panel, close) => {
     const a = h('input', { inputmode: 'numeric', maxlength: '6', autocomplete: 'new-password', type: 'password', 'aria-label': 'الرمز الجديد' });
     const b = h('input', { inputmode: 'numeric', maxlength: '6', autocomplete: 'new-password', type: 'password', 'aria-label': 'تأكيد الرمز' });
     const err = h('p.qp-perr', { role: 'alert' });
-    mount(panel, [h('h2', {}, 'رمزي السري لنقطة البيع'), h('p.qd-muted', {}, '6 أرقام تكتبها على جهاز الكاشير. تجنّب المتكرر والمتسلسل مثل 111111 و123456.'),
+    mount(panel, [h('h2', {}, title), h('p.qd-muted', {}, '6 أرقام تُكتب على جهاز الكاشير. تجنّب المتكرر والمتسلسل مثل 111111 و123456.'),
       h('label.qd-inv-field', {}, h('span', {}, 'الرمز الجديد'), a), h('label.qd-inv-field', {}, h('span', {}, 'تأكيد الرمز'), b), err,
       h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(null) } }, 'إلغاء'),
         h('button.qd-btn-primary', { type: 'button', on: { click: () => {
@@ -262,8 +308,10 @@ export async function setMyPin() {
     a.focus();
   });
   if (!pin) return false;
-  const ok = await run('pins.set', { pin }, { intent: 'pins.set' });
-  if (ok) toast('حُفظ رمزك السري', { kind: 'success' });
+  const payload = target?.id ? { pin, membership: target.id } : { pin };
+  const intent = target?.id ? `pins.set:${target.id}` : 'pins.set';
+  const ok = await run('pins.set', payload, { intent });
+  if (ok) toast(target?.display_name ? `حُفظ الرمز السري لـ ${target.display_name}` : 'حُفظ رمزك السري', { kind: 'success' });
   return Boolean(ok);
 }
 
