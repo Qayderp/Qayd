@@ -9,7 +9,34 @@
 <link rel="stylesheet" href="/css/store.css">
 </head>
 <body>
-<div id="store-root" class="st-app"></div>
+<div id="store-root" class="st-app" aria-busy="true">
+  <header class="st-header">
+    <div class="st-container st-header-inner">
+      <div class="st-skel st-skel-brand"></div>
+      <div class="st-header-actions">
+        <div class="st-skel st-skel-btn"></div>
+        <div class="st-skel st-skel-btn"></div>
+      </div>
+    </div>
+  </header>
+  <main class="st-container">
+    <section class="st-hero">
+      <div class="st-hero-card st-skel-hero">
+        <div class="st-skel st-skel-pill"></div>
+        <div class="st-skel st-skel-title"></div>
+        <div class="st-skel st-skel-sub"></div>
+      </div>
+    </section>
+    <section class="st-grid st-skel-grid" aria-label="جارٍ تحميل المنتجات">
+      <article class="st-card st-skel-card"><div class="st-skel st-skel-media"></div><div class="st-card-body"><div class="st-skel st-skel-line"></div><div class="st-skel st-skel-line st-skel-short"></div></div></article>
+      <article class="st-card st-skel-card"><div class="st-skel st-skel-media"></div><div class="st-card-body"><div class="st-skel st-skel-line"></div><div class="st-skel st-skel-line st-skel-short"></div></div></article>
+      <article class="st-card st-skel-card"><div class="st-skel st-skel-media"></div><div class="st-card-body"><div class="st-skel st-skel-line"></div><div class="st-skel st-skel-line st-skel-short"></div></div></article>
+      <article class="st-card st-skel-card"><div class="st-skel st-skel-media"></div><div class="st-card-body"><div class="st-skel st-skel-line"></div><div class="st-skel st-skel-line st-skel-short"></div></div></article>
+      <article class="st-card st-skel-card"><div class="st-skel st-skel-media"></div><div class="st-card-body"><div class="st-skel st-skel-line"></div><div class="st-skel st-skel-line st-skel-short"></div></div></article>
+      <article class="st-card st-skel-card"><div class="st-skel st-skel-media"></div><div class="st-card-body"><div class="st-skel st-skel-line"></div><div class="st-skel st-skel-line st-skel-short"></div></div></article>
+    </section>
+  </main>
+</div>
 <script type="module" src="/js/storefront-public.js"></script>
 </body>
 </html>

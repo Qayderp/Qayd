@@ -445,7 +445,7 @@ function openProductModal(product) {
         el('button', { class: 'st-btn st-btn-sm', type: 'button', on: { click: close } }, 'إغلاق'),
       ),
       el('div', { class: 'st-modal-body' },
-        product.image_url ? el('img', { src: product.image_url, alt: product.name, class: 'st-card-media' }) : null,
+        product.image_url ? el('img', { src: product.image_url, alt: product.name, class: 'st-card-media', width: '600', height: '750', decoding: 'async', fetchpriority: 'high' }) : null,
         product.description ? el('p', {}, product.description) : null,
         priceEl,
         stockEl,
@@ -851,7 +851,7 @@ function renderStore() {
       mount(gridEl, el('div', { class: 'st-empty' }, el('strong', {}, state.onlyWishlist ? 'قائمة المفضلة فارغة حالياً' : 'لا توجد أصناف مطابقة للبحث حالياً')));
       return;
     }
-    mount(gridEl, ...items.map((p) => {
+    mount(gridEl, ...items.map((p, idx) => {
       const variants = p.variants || [];
       const totalAvail = variants.reduce((s, v) => s + Math.max(0, Number(v.available_qty || 0)), 0);
       const firstAvail = variants.find((v) => Number(v.available_qty || 0) > 0) || variants[0];
@@ -859,7 +859,7 @@ function renderStore() {
       const isLiked = state.wishlist.includes(String(p.id));
       return el('article', { class: 'st-card' },
         el('div', { class: 'st-card-media', on: { click: () => openProductModal(p) } },
-          p.image_url ? el('img', { src: p.image_url, alt: p.name, loading: 'lazy' }) : el('span', { class: 'st-card-placeholder' }, (p.name || 'ق').slice(0, 1)),
+          p.image_url ? el('img', { src: p.image_url, alt: p.name, width: '400', height: '500', decoding: 'async', loading: idx < 4 ? 'eager' : 'lazy', ...(idx === 0 ? { fetchpriority: 'high' } : {}) }) : el('span', { class: 'st-card-placeholder' }, (p.name || 'ق').slice(0, 1)),
           el('div', { class: 'st-card-badges' },
             p.badge ? el('span', { class: 'st-badge' }, p.badge) : null,
             showStock && totalAvail <= 0 ? el('span', { class: 'st-badge st-badge-out' }, 'نفد المخزون') : (showStock && totalAvail <= 3 ? el('span', { class: 'st-badge st-badge-low' }, `متبقي ${totalAvail}`) : null),
@@ -984,8 +984,42 @@ function renderStore() {
   updateWishBadges();
 }
 
+function renderSkeleton() {
+  root.setAttribute('aria-busy', 'true');
+  mount(root,
+    el('header', { class: 'st-header' },
+      el('div', { class: 'st-container st-header-inner' },
+        el('div', { class: 'st-skel st-skel-brand' }),
+        el('div', { class: 'st-header-actions' },
+          el('div', { class: 'st-skel st-skel-btn' }),
+          el('div', { class: 'st-skel st-skel-btn' }),
+        ),
+      ),
+    ),
+    el('main', { class: 'st-container' },
+      el('section', { class: 'st-hero' },
+        el('div', { class: 'st-hero-card st-skel-hero' },
+          el('div', { class: 'st-skel st-skel-pill' }),
+          el('div', { class: 'st-skel st-skel-title' }),
+          el('div', { class: 'st-skel st-skel-sub' }),
+        ),
+      ),
+      el('section', { class: 'st-grid st-skel-grid', 'aria-label': 'جارٍ تحميل المنتجات' },
+        ...Array.from({ length: 6 }, () => el('article', { class: 'st-card st-skel-card' },
+          el('div', { class: 'st-skel st-skel-media' }),
+          el('div', { class: 'st-card-body' },
+            el('div', { class: 'st-skel st-skel-line' }),
+            el('div', { class: 'st-skel st-skel-line st-skel-short' }),
+          ),
+        )),
+      ),
+    ),
+  );
+}
+
 async function boot() {
   if (!state.slug) {
+    root.removeAttribute('aria-busy');
     mount(root, el('main', { class: 'st-container st-hero' },
       el('div', { class: 'st-empty' },
         el('h1', {}, 'رابط المتجر غير مكتمل'),
@@ -995,17 +1029,20 @@ async function boot() {
     return;
   }
   loadCart();
-  mount(root, el('main', { class: 'st-container st-hero' }, el('div', { class: 'st-empty' }, 'جارٍ تحميل المتجر...')));
+  renderSkeleton();
   try {
     state.bundle = await apiJson('bundle');
     applyTheme(state.bundle.store);
+    root.removeAttribute('aria-busy');
     renderStore();
     initMotion();
   } catch (err) {
+    root.removeAttribute('aria-busy');
     mount(root, el('main', { class: 'st-container st-hero' },
       el('div', { class: 'st-empty' },
         el('h1', {}, 'المتجر غير متاح حالياً'),
         el('p', {}, err.message || 'تأكد من صحة الرابط أو تواصل مع إدارة المتجر.'),
+        el('button', { type: 'button', class: 'st-btn st-btn-primary st-btn-sm', on: { click: () => boot() } }, 'إعادة المحاولة'),
       ),
     ));
   }
