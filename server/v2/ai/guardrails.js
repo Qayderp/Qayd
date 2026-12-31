@@ -75,6 +75,16 @@ export const READ_ONLY_TOOL_NAMES = new Set([
   'get_warehouses',
   'get_parties',
   'get_accounts',
+  // أدوات التقارير والدفاتر المحاسبية للقراءة فقط (المحاسب الذكي)
+  'get_trial_balance',
+  'get_profit_loss',
+  'get_balance_sheet',
+  'get_cash_flow',
+  'get_aging',
+  'get_journal_entries',
+  'get_vouchers',
+  'get_cost_centers',
+  'get_account_ledger',
 ]);
 
 // أدوات تحضير المسودات فقط: لا تكتب في الجداول المحاسبية ولا ترحّل؛ تنشئ مقترحاً للمعاينة والتأكيد البشري فقط

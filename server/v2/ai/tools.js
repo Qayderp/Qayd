@@ -22,7 +22,17 @@ const TOOL_MAP = {
   get_branches: { path: '/api/v2/companies/{id}/branches', desc: 'قائمة الفروع ومعرّفاتها', args: [] },
   get_warehouses: { path: '/api/v2/companies/{id}/warehouses', desc: 'قائمة المخازن ومعرّفاتها', args: [] },
   get_parties: { path: '/api/v2/companies/{id}/parties', desc: 'قائمة الزبائن والموردين والجهات', args: ['role'] },
-  get_accounts: { path: '/api/v2/companies/{id}/accounts', desc: 'قائمة الحسابات ومعرّفاتها (للقيود)', args: [] },
+  get_accounts: { path: '/api/v2/companies/{id}/accounts', desc: 'شجرة دليل الحسابات الكاملة ومعرّفاتها ونوع كل حساب وهل يقبل الترحيل (posting)', args: [] },
+  // تقارير ودفاتر محاسبية كاملة (أرقام المحرك المحاسبي مباشرة بلا حساب ذهني)
+  get_trial_balance: { path: '/api/v2/companies/{id}/reports/trial-balance', desc: 'ميزان المراجعة لفترة محددة (from, to بصيغة YYYY-MM-DD)', args: ['from', 'to', 'branch'] },
+  get_profit_loss: { path: '/api/v2/companies/{id}/reports/profit-loss', desc: 'قائمة الدخل والأرباح والخسائر لفترة محددة', args: ['from', 'to', 'branch'] },
+  get_balance_sheet: { path: '/api/v2/companies/{id}/reports/balance-sheet', desc: 'الميزانية العمومية حتى تاريخ محدد (as_of)', args: ['as_of'] },
+  get_cash_flow: { path: '/api/v2/companies/{id}/reports/cash-flow', desc: 'قائمة التدفقات النقدية لفترة محددة', args: ['from', 'to', 'branch'] },
+  get_aging: { path: '/api/v2/companies/{id}/reports/aging', desc: 'تقرير أعمار الذمم (kind: receivable|payable، as_of)', args: ['kind', 'as_of'] },
+  get_journal_entries: { path: '/api/v2/companies/{id}/journal', desc: 'سجل قيود اليومية المرحّلة لفترة محددة', args: ['from', 'to'] },
+  get_vouchers: { path: '/api/v2/companies/{id}/vouchers', desc: 'سجل السندات المالية والمصروفات', args: ['q', 'kind', 'from', 'to'] },
+  get_cost_centers: { path: '/api/v2/companies/{id}/cost-centers', desc: 'قائمة مراكز التكلفة ومعرّفاتها', args: [] },
+  get_account_ledger: { path: '/api/v2/companies/{id}/ledger/{account}', desc: 'دفتر الأستاذ التفصيلي لحساب محدد (account: UUID من get_accounts)', args: ['account', 'from', 'to'] },
 };
 
 const DRAFT_TOOL_DESCRIPTIONS = [
@@ -84,8 +94,24 @@ export async function runReadOnlyTool({ pool, token, companyId, name, args = {} 
       { token, companyId, readOnly: true },
       (c) => c.query(readSql(r), values),
     );
-    const items = rows.slice(0, 25).map(sanitizeForLlm);
-    return { tool: name, ok: true, count: rows.length, truncated: rows.length > 25, data: items };
+    const EXPANDED_LIMIT_TOOLS = new Set([
+      'get_accounts', 'get_branches', 'get_warehouses', 'get_treasuries', 'get_cost_centers',
+      'get_trial_balance', 'get_profit_loss', 'get_balance_sheet', 'get_cash_flow', 'get_aging',
+    ]);
+    const limit = EXPANDED_LIMIT_TOOLS.has(name) ? 200 : 30;
+    const rawItems = rows.slice(0, limit).map(sanitizeForLlm);
+    // ضغط حقول دليل الحسابات لإبقاء استهلاك التوكنز منخفضاً حتى على النماذج المجانية مع رؤية كامل الشجرة (الأصول والمصروفات والإيرادات)
+    const items = name === 'get_accounts'
+      ? rawItems.map((a) => ({
+        id: a.id,
+        code: a.code,
+        name: a.name,
+        kind: a.kind || a.account_type || a.type,
+        posting: a.posting,
+        parent_id: a.parent_id || null,
+      }))
+      : rawItems;
+    return { tool: name, ok: true, count: rows.length, truncated: rows.length > limit, data: items };
   } catch (e) {
     if (e?.code === '42501' || /denied|forbidden/i.test(String(e?.message || ''))) {
       return { tool: name, ok: false, denied: true, status: 403, error: 'PERMISSION_DENIED' };

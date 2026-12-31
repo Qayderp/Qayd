@@ -242,20 +242,28 @@ export function normalizeAndValidateDraft(toolName, rawArgs = {}) {
       lines,
     });
   } else if (commandType === 'journal.save_draft') {
-    if (!Array.isArray(a.lines) || a.lines.length < 1 || a.lines.length > 200) invalid('lines');
+    if (!Array.isArray(a.lines) || a.lines.length < 2 || a.lines.length > 200) invalid('lines');
+    let totalDebitMilli = 0;
+    let totalCreditMilli = 0;
     const lines = a.lines.map((l, i) => {
       const debit = l?.debit !== undefined && l?.debit !== null && l?.debit !== '' ? String(l.debit).trim() : undefined;
       const credit = l?.credit !== undefined && l?.credit !== null && l?.credit !== '' ? String(l.credit).trim() : undefined;
       if (debit !== undefined && !/^[0-9]{1,12}(\.[0-9]{1,3})?$/.test(debit)) invalid(`lines.${i}.debit`);
       if (credit !== undefined && !/^[0-9]{1,12}(\.[0-9]{1,3})?$/.test(credit)) invalid(`lines.${i}.credit`);
+      const dNum = debit ? Math.round(Number(debit) * 1000) : 0;
+      const cNum = credit ? Math.round(Number(credit) * 1000) : 0;
+      if ((dNum > 0 && cNum > 0) || (dNum === 0 && cNum === 0)) invalid(`lines.${i}.amount`);
+      totalDebitMilli += dNum;
+      totalCreditMilli += cNum;
       return cleanUndef({
-        account: optUuid(l?.account, `lines.${i}.account`),
-        debit,
-        credit,
+        account: reqUuid(l?.account, `lines.${i}.account`),
+        debit: dNum > 0 ? debit : undefined,
+        credit: cNum > 0 ? credit : undefined,
         branch: optUuid(l?.branch, `lines.${i}.branch`),
         memo: optText(l?.memo, `lines.${i}.memo`, 200),
       });
     });
+    if (totalDebitMilli <= 0 || totalDebitMilli !== totalCreditMilli) invalid('lines.unbalanced', 'JOURNAL_UNBALANCED');
     validated = cleanUndef({
       branch: reqUuid(a.branch, 'branch'),
       date: reqDate(a.date || todayTripoli(), 'date'),

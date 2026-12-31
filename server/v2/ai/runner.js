@@ -307,12 +307,13 @@ export async function askAssistant({
   let draftProposal = null;
   let anyDenied = false;
 
-  const routerSystem = `${TOOL_ROUTER_PROMPT}\n\nالأدوات المتاحة:\n${describeToolsForPrompt()}`;
+  const todayTripoli = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tripoli' }).format(new Date());
+  const routerSystem = `${TOOL_ROUTER_PROMPT}\n\nتاريخ اليوم (طرابلس): ${todayTripoli}\n\nالأدوات المتاحة:\n${describeToolsForPrompt()}`;
 
   try {
     // 1) توجيه واختيار الأدوات (جولة أولى للقراءة أو صورة أو تحضير مباشر، وجولة ثانية اختيارية بعد القراءات المرجعية)
     let routerMessage = questionMasked;
-    for (let round = 0; round < 2; round++) {
+    for (let round = 0; round < 3; round++) {
       const tLlm0 = performance.now();
       const routed = await callWithRouting({
         system: routerSystem,
