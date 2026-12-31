@@ -1,5 +1,6 @@
 // نقطة دخول قيد V2 على Supabase Edge Functions (Deno — مجاني بدون Docker وبدون بطاقة).
 // يُحافظ على توافق Argon2id بنسبة 100% مع خادم Node 24 عبر @noble/hashes/argon2 (RFC 9106).
+import './polyfills.ts';
 import pg from 'pg';
 import { argon2id } from '@noble/hashes/argon2';
 import { loadConfig } from '@qayd/v2/config.js';
@@ -28,7 +29,10 @@ const nobleArgon2Impl = ({ message, nonce, memory, passes, parallelism, tagLengt
 const config = loadConfig(env, { argon2Impl: nobleArgon2Impl });
 const log = (entry: Record<string, unknown>) => console.log(JSON.stringify({ at: new Date().toISOString(), ...entry }));
 
-if (!env.SUPABASE_DB_APP_URL) throw new Error('CONFIG_MISSING: SUPABASE_DB_APP_URL');
+const dbAppUrl = env.QAYD_DB_APP_URL || env.SUPABASE_DB_APP_URL;
+const dbWorkerUrl = env.QAYD_DB_WORKER_URL || env.SUPABASE_DB_WORKER_URL;
+
+if (!dbAppUrl) throw new Error('CONFIG_MISSING: QAYD_DB_APP_URL');
 if (!env.QAYD_PROXY_SECRET) throw new Error('CONFIG_MISSING: QAYD_PROXY_SECRET');
 
 const sslConfig = env.SUPABASE_DB_CA_CERT
@@ -36,7 +40,7 @@ const sslConfig = env.SUPABASE_DB_CA_CERT
   : { rejectUnauthorized: false };
 
 const pool = new pg.Pool({
-  connectionString: env.SUPABASE_DB_APP_URL,
+  connectionString: dbAppUrl,
   ssl: sslConfig,
   max: 6,
   connectionTimeoutMillis: 10000,
@@ -44,9 +48,9 @@ const pool = new pg.Pool({
 });
 pool.on('error', (err: Error & { code?: string }) => log({ level: 'error', event: 'pool', code: err?.code }));
 
-const workerPool = env.SUPABASE_DB_WORKER_URL
+const workerPool = dbWorkerUrl
   ? new pg.Pool({
-    connectionString: env.SUPABASE_DB_WORKER_URL,
+    connectionString: dbWorkerUrl,
     ssl: sslConfig,
     max: 2,
     connectionTimeoutMillis: 10000,

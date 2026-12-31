@@ -12,15 +12,19 @@ permissions:
 jobs:
   keepalive-and-backup:
     runs-on: ubuntu-latest
+    env:
+      HAS_PUBLIC_URL: ${{ secrets.QAYD_PUBLIC_URL != '' }}
+      HAS_WORKER_CFG: ${{ secrets.QAYD_EDGE_URL != '' && secrets.QAYD_CRON_SECRET != '' }}
+      HAS_BACKUP_CFG: ${{ secrets.SUPABASE_BACKUP_DB_URL != '' && secrets.QAYD_BACKUP_PASSPHRASE != '' }}
     steps:
       - name: 1. Keep-Alive Ping (prevents Supabase 7-day inactivity pause)
-        if: ${{ secrets.QAYD_PUBLIC_URL != '' }}
+        if: env.HAS_PUBLIC_URL == 'true'
         run: |
           curl -fsS --max-time 30 "${{ secrets.QAYD_PUBLIC_URL }}/api/v2/health"
           echo ""
 
       - name: 2. Trigger QAYD Background Worker Tick (ledger/audit seals & outbox)
-        if: ${{ secrets.QAYD_EDGE_URL != '' && secrets.QAYD_CRON_SECRET != '' }}
+        if: env.HAS_WORKER_CFG == 'true'
         run: |
           curl -fsS --max-time 60 -X POST \
             -H "X-Qayd-Cron-Secret: ${{ secrets.QAYD_CRON_SECRET }}" \
@@ -28,7 +32,7 @@ jobs:
           echo ""
 
       - name: 3. Install PostgreSQL 17 Client (compatible with PG 16 & PG 17)
-        if: ${{ secrets.SUPABASE_BACKUP_DB_URL != '' && secrets.QAYD_BACKUP_PASSPHRASE != '' }}
+        if: env.HAS_BACKUP_CFG == 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq curl ca-certificates gnupg openssl
@@ -39,7 +43,7 @@ jobs:
           sudo apt-get install -y -qq postgresql-client-17
 
       - name: 4. Dump & Encrypt Full PostgreSQL Backup (AES-256-CBC + PBKDF2)
-        if: ${{ secrets.SUPABASE_BACKUP_DB_URL != '' && secrets.QAYD_BACKUP_PASSPHRASE != '' }}
+        if: env.HAS_BACKUP_CFG == 'true'
         env:
           DB_URL: ${{ secrets.SUPABASE_BACKUP_DB_URL }}
           PASSPHRASE: ${{ secrets.QAYD_BACKUP_PASSPHRASE }}
