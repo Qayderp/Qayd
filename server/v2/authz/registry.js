@@ -278,6 +278,8 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/store/promos': { permissions: ['company.manage', 'catalog.view'], scope: 'company', fn: 'app.list_store_promos', page: 100 },
   '/api/v2/companies/{id}/store/orders': { permissions: ['reservations.view'], scope: 'any', fn: 'app.list_store_orders', page: 100, query: 'q', filters: [{ name: 'status', type: 'text', match: /^(pending_review|confirmed|converted|cancelled)$/ }] },
   '/api/v2/companies/{id}/store/recovery': { permissions: ['reservations.view', 'catalog.view'], scope: 'any', fn: 'app.read_store_recovery', page: 1 },
+  // مركز التنبيهات الموحّد (0153): طلب واحد يجمع كل التنبيهات المصرح بها + حالات التأجيل المتزامنة
+  '/api/v2/companies/{id}/alerts-summary': { permissions: [MEMBERSHIP], scope: 'company', fn: 'app.read_alerts_summary', page: 1 },
 };
 
 export const readArgs = (r) => [

@@ -660,6 +660,12 @@ export const COMMANDS = {
     review: uuid,
     status: oneOf('approved', 'hidden', 'delete'),
   }),
+  'notifications.set_state': company({
+    alert_id: text(1, 64),
+    mode: oneOf('done', 'day', 'week', 'month', 'clear'),
+    sig: optional(text(0, 120)),
+    until_at: optional(time),
+  }),
 };
 
 /** جسم الأمر: مخطط الغلاف وحمولته معاً. */

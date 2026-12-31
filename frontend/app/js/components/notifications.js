@@ -1,10 +1,11 @@
 // مركز التنبيهات الذكي بالجرس (عاجل / مهم / للمتابعة) مع إجراءات: فتح · تم ✓ · ذكّرني (غداً / أسبوع / شهر).
-// يعتمد على نقاط القراءة الحالية فقط حسب صلاحيات الدور (0 طلبات 403، وصديق للطبقة المجانية بلا Polling دوري).
+// يعتمد على نقطة قراءة SQL موحّدة واحدة (/alerts-summary) بدلاً من 8-12 طلباً متوازياً (صديق لـ Slow 4G والطبقة المجانية)،
+// مع مزامنة حالة التأجيل والإنجاز على الخادم عبر notifications.set_state والاحتفاظ بذاكرة محلية سريعة كنسخة احتياطية.
 import { h, mount } from '../dom.js';
 import { icon } from '../icons.js';
-import { list } from '../api.js';
+import { get, command } from '../api.js';
 import { int, money } from '../format.js';
-import { getState, hasAny } from '../state.js';
+import { getState } from '../state.js';
 import { navigate } from '../router.js';
 import { openDialog } from './dialog.js';
 
@@ -19,11 +20,6 @@ const SNOOZE_OPTIONS = [
   { key: 'week', label: 'أسبوع', ms: 7 * 24 * 60 * 60 * 1000 },
   { key: 'month', label: 'شهر', ms: 30 * 24 * 60 * 60 * 1000 },
 ];
-
-function todayIso() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 function storeKey() {
   const { me, companyId } = getState();
@@ -45,204 +41,145 @@ function writePrefs(prefs) {
 function isSuppressed(alert, prefs, now = Date.now()) {
   const rec = prefs[alert.id];
   if (!rec) return false;
-  // إذا تغيّرت البصمة (مثلاً زاد عدد الأصناف أو الموافقات)، يظهر التنبيه من جديد فوراً
+  // إذا تغيّرت البصمة (مثلاً زاد عدد الأصناف أو الموافقات أو الطلبات)، يظهر التنبيه من جديد فوراً
   if (rec.sig && rec.sig !== alert.sig) return false;
   if (rec.until && now < rec.until) return true;
   return false;
 }
 
-function summarizeNames(items, pick, max = 3) {
-  const names = items.map(pick).filter(Boolean);
-  if (!names.length) return '';
-  const shown = names.slice(0, max).join('، ');
-  return names.length > max ? `${shown} و${int(names.length - max)} غيرها` : shown;
+function formatAlert(raw, baseCurrency) {
+  const n = Number(raw.count || 0);
+  const plus = raw.more ? '+' : '';
+  const sample = raw.sample || '';
+  const amt = Number(raw.amount || 0);
+  const base = {
+    id: raw.id,
+    tier: TIER[raw.tier] ? raw.tier : 'followup',
+    icon: raw.icon || 'bell',
+    href: raw.href || '#/home',
+    sig: raw.sig || `${raw.id}:${n}`,
+  };
+
+  switch (raw.id) {
+    case 'expired_lots':
+      return {
+        ...base,
+        title: `${int(n)} دفعة منتهية الصلاحية ما زالت في المخزن`,
+        desc: sample ? `أزلها من الرفوف أو أعدمها: ${sample}` : 'راجع الدفعات المنتهية في شاشة التتبع والصلاحية.',
+      };
+    case 'expiring_lots':
+      return {
+        ...base,
+        title: `${int(n)} دفعة تنتهي صلاحيتها خلال 30 يوماً`,
+        desc: sample ? `تحتاج أولوية صرف (FEFO): ${sample}` : 'راجع الدفعات القريبة من الانتهاء.',
+      };
+    case 'pending_shifts':
+      return {
+        ...base,
+        title: `${int(n)} وردية كاشير بفرق صندوق بانتظار الاعتماد`,
+        desc: sample ? `الورديات المعلّقة: ${sample}` : 'راجع فروقات الدرج واعتمدها لفتح البيع.',
+      };
+    case 'store_pending_orders':
+      return {
+        ...base,
+        title: `${int(n)} طلب متجر إلكتروني بانتظار المراجعة`,
+        desc: sample ? `الطلبات الجديدة: ${sample}` : 'راجع طلبات المتجر وأكّدها أو حوّلها إلى فواتير.',
+      };
+    case 'cheques_overdue':
+      return {
+        ...base,
+        title: `${int(n)} شيك متأخر عن تاريخ الاستحقاق`,
+        desc: `إجمالي المبلغ: ${money(amt, baseCurrency)}${sample ? ` (${sample})` : ''}. راجع حافظة الشيكات للتحصيل أو المتابعة.`,
+      };
+    case 'cheques_due_soon':
+      return {
+        ...base,
+        title: `${int(n)} شيك يستحق خلال 7 أيام`,
+        desc: `إجمالي المبلغ: ${money(amt, baseCurrency)}${sample ? ` (${sample})` : ''}. جهّز التحصيل أو الصرف قبل الموعد.`,
+      };
+    case 'stock_reorder':
+      return {
+        ...base,
+        title: `${int(n)} صنف وصل أو نزل تحت نقطة إعادة الطلب`,
+        desc: sample ? `يحتاج توريداً عاجلاً: ${sample}` : 'راجع تقرير إعادة الطلب لإنشاء أوامر شراء جديدة.',
+      };
+    case 'pending_approvals':
+      return {
+        ...base,
+        title: `${int(n)}${plus} طلب موافقة بانتظار الاعتماد`,
+        desc: 'توجد مستندات أو تسويات مالية معلّقة تحتاج قرارك في مركز الموافقات.',
+      };
+    case 'overdue_receivables':
+      return {
+        ...base,
+        title: `${int(n)} عميل بديون متأخرة (أكثر من 30 يوماً)`,
+        desc: `إجمالي المتأخرات: ${money(amt, baseCurrency)}. راجع تقرير أعمار الذمم للمتابعة والتحصيل.`,
+      };
+    case 'cod_exceptions':
+      return {
+        ...base,
+        title: `${int(n)}${plus} استثناء/فرق في توريد شركات التوصيل (الدفع عند الاستلام)`,
+        desc: 'توجد شحنات بفروقات تحصيل تحتاج تسوية أو معالجة في شاشة التوريد.',
+      };
+    case 'store_waitlist_restocked':
+      return {
+        ...base,
+        title: `${int(n)} زبون في قائمة الانتظار توفّر طلبه في المخزون`,
+        desc: sample ? `أشعرهم عبر واتساب قبل نفاد الكمية: ${sample}` : 'توجد أصناف توفّرت مجدداً لزبائن قائمة الانتظار.',
+      };
+    case 'store_abandoned_carts':
+      return {
+        ...base,
+        title: `${int(n)} سلة متروكة مفتوحة في المتجر الإلكتروني`,
+        desc: 'تواصل مع الزبائن لاستعادة الطلبات غير المكتملة عبر شاشة السلات والانتظار.',
+      };
+    case 'store_pending_reviews':
+      return {
+        ...base,
+        title: `${int(n)} تقييم زبون بانتظار الاعتماد`,
+        desc: sample ? `تقييمات جديدة على: ${sample}` : 'راجع تقييمات المتجر واعتمدها لتظهر للزبائن.',
+      };
+    case 'quarantine_returns':
+      return {
+        ...base,
+        title: `${int(n)} صنف مرتجع في مخزن الفحص`,
+        desc: 'مرتجعات بانتظار الفحص للبتّ بإعادتها للمخزون الصالح أو إعدامها.',
+      };
+    case 'unallocated_parties':
+      return {
+        ...base,
+        title: `${int(n)}${plus} طرف لديه دفعات غير مخصصة على فواتير`,
+        desc: 'خصّص الدفعات المقدمة لتظهر أعمار الذمم وكشوف الحساب بدقة.',
+      };
+    case 'replacement_alerts':
+      return {
+        ...base,
+        title: `${int(n)} صنف تغيّرت تكلفة استبداله`,
+        desc: sample ? `راجع هوامش الربح وأسعار البيع لـ: ${sample}` : 'راجع تكلفة الاستبدال مقارنة بأسعار البيع الحالية.',
+      };
+    default:
+      return {
+        ...base,
+        title: `${int(n)} تنبيه نشط`,
+        desc: sample || 'راجع التفاصيل في الشاشة المعنية.',
+      };
+  }
 }
 
 async function fetchSmartAlerts(cid, baseCurrency) {
-  const base = `/api/v2/companies/${cid}`;
-  const today = todayIso();
-  const tasks = [];
+  const res = await get(`/api/v2/companies/${cid}/alerts-summary`);
+  const data = res?.item || res || {};
+  const rawAlerts = Array.isArray(data.alerts) ? data.alerts : [];
+  const serverPrefs = data.prefs && typeof data.prefs === 'object' ? data.prefs : null;
 
-  // 1 & 3. صلاحية الدفعات: منتهية (عاجل) + قريبة خلال 30 يوماً (مهم)
-  if (hasAny(['inventory.view'])) {
-    tasks.push(
-      list(`${base}/lots-expiring?days=30`).then((res) => {
-        const items = res.items || [];
-        if (!items.length) return [];
-        const expired = items.filter((x) => x.expiry_date && String(x.expiry_date).slice(0, 10) <= today);
-        const soon = items.filter((x) => !x.expiry_date || String(x.expiry_date).slice(0, 10) > today);
-        const out = [];
-        if (expired.length) {
-          const sample = summarizeNames(expired, (x) => x.product_name || x.variant_name || x.lot_no);
-          out.push({
-            id: 'expired_lots',
-            tier: 'urgent',
-            icon: 'alert-triangle',
-            title: `${int(expired.length)} دفعة منتهية الصلاحية ما زالت في المخزن`,
-            desc: sample ? `أزلها من الرفوف أو أعدمها: ${sample}` : 'راجع الدفعات المنتهية في شاشة التتبع والصلاحية.',
-            href: '#/inventory/tracking',
-            sig: `exp:${expired.length}`,
-          });
-        }
-        if (soon.length) {
-          const sample = summarizeNames(soon, (x) => x.product_name || x.variant_name || x.lot_no);
-          out.push({
-            id: 'expiring_lots',
-            tier: 'important',
-            icon: 'clock',
-            title: `${int(soon.length)} دفعة تنتهي صلاحيتها خلال 30 يوماً`,
-            desc: sample ? `تحتاج أولوية صرف (FEFO): ${sample}` : 'راجع الدفعات القريبة من الانتهاء.',
-            href: '#/inventory/tracking',
-            sig: `soon:${soon.length}`,
-          });
-        }
-        return out;
-      }).catch(() => []),
-    );
+  // مزامنة حالات التأجيل من الخادم (مصدر الحقيقة عبر الأجهزة) مع حفظ نسخة محلية سريعة
+  if (serverPrefs) {
+    writePrefs(serverPrefs);
   }
 
-  // 2. فروقات/عجز ورديات بانتظار اعتماد المشرف (عاجل)
-  if (hasAny(['pos.shift.close_any'])) {
-    tasks.push(
-      list(`${base}/pos-shifts?status=pending`).then((res) => {
-        const items = res.items || [];
-        if (!items.length) return [];
-        const sample = summarizeNames(items, (s) => s.number || s.register_name);
-        return [{
-          id: 'pending_shifts',
-          tier: 'urgent',
-          icon: 'store',
-          title: `${int(items.length)} وردية كاشير بفرق صندوق بانتظار الاعتماد`,
-          desc: sample ? `الورديات المعلّقة: ${sample}` : 'راجع فروقات الدرج واعتمدها لفتح البيع.',
-          href: '#/pos/shift',
-          sig: `sh:${items.length}`,
-        }];
-      }).catch(() => []),
-    );
-  }
-
-  // 4. موافقات معلّقة (مهم)
-  if (hasAny(['approvals.manage', 'writeoff.approve', 'payroll.approve'])) {
-    tasks.push(
-      list(`${base}/approvals?status=pending`).then((res) => {
-        const items = res.items || [];
-        if (!items.length) return [];
-        return [{
-          id: 'pending_approvals',
-          tier: 'important',
-          icon: 'check-circle-2',
-          title: `${int(items.length)}${res.next ? '+' : ''} طلب موافقة بانتظار الاعتماد`,
-          desc: 'توجد مستندات أو تسويات مالية معلّقة تحتاج قرارك في مركز الموافقات.',
-          href: '#/accounting/approvals',
-          sig: `ap:${items.length}`,
-        }];
-      }).catch(() => []),
-    );
-  }
-
-  // 5. ديون وفواتير عملاء متأخرة أكثر من 30 يوماً (مهم)
-  if (hasAny(['reports.finance'])) {
-    tasks.push(
-      list(`${base}/reports/aging?kind=receivable&as_of=${today}`).then((res) => {
-        const items = res.items || [];
-        const overdue = items.filter((r) => {
-          const v = Number(r.d31_60 || r.bucket_31_60 || 0) + Number(r.d61_90 || r.bucket_61_90 || 0) + Number(r.d90_plus || r.over_90 || r.bucket_90_plus || 0);
-          return v > 0;
-        });
-        if (!overdue.length) return [];
-        const sum = overdue.reduce((s, r) => s + Number(r.d31_60 || r.bucket_31_60 || 0) + Number(r.d61_90 || r.bucket_61_90 || 0) + Number(r.d90_plus || r.over_90 || r.bucket_90_plus || 0), 0);
-        return [{
-          id: 'overdue_receivables',
-          tier: 'important',
-          icon: 'receipt',
-          title: `${int(overdue.length)} عميل بديون متأخرة (أكثر من 30 يوماً)`,
-          desc: `إجمالي المتأخرات: ${money(sum, baseCurrency)}. راجع تقرير أعمار الذمم للمتابعة والتحصيل.`,
-          href: '#/accounting/reports',
-          sig: `ar:${overdue.length}:${Math.round(sum)}`,
-        }];
-      }).catch(() => []),
-    );
-  }
-
-  // 6. استثناءات وفروقات توريد شركات الشحن COD (مهم)
-  if (hasAny(['logistics.view', 'courier.manage', 'courier.remittance.record', 'courier.remittance.settle', 'courier.remittance.resolve', 'courier.short.writeoff', 'reports.finance'])) {
-    tasks.push(
-      list(`${base}/remittance-exceptions`).then((res) => {
-        const items = res.items || [];
-        if (!items.length) return [];
-        return [{
-          id: 'cod_exceptions',
-          tier: 'important',
-          icon: 'truck',
-          title: `${int(items.length)} استثناء/فرق في توريد شركات التوصيل (الدفع عند الاستلام)`,
-          desc: 'توجد شحنات بفروقات تحصيل تحتاج تسوية أو معالجة في شاشة التوريد.',
-          href: '#/sales/remittances',
-          sig: `cod:${items.length}`,
-        }];
-      }).catch(() => []),
-    );
-  }
-
-  // 7. مرتجعات في مخزن الحجر بانتظار الفحص (للمتابعة)
-  if (hasAny(['returns.inspect'])) {
-    tasks.push(
-      list(`${base}/quarantine`).then((res) => {
-        const items = res.items || [];
-        if (!items.length) return [];
-        return [{
-          id: 'quarantine_returns',
-          tier: 'followup',
-          icon: 'package',
-          title: `${int(items.length)} صنف مرتجع في مخزن الفحص`,
-          desc: 'مرتجعات بانتظار الفحص للبتّ بإعادتها للمخزون الصالح أو إعدامها.',
-          href: '#/inventory/inspection',
-          sig: `qr:${items.length}`,
-        }];
-      }).catch(() => []),
-    );
-  }
-
-  // 8. دفعات مقدمة غير مخصصة على فواتير (للمتابعة)
-  if (hasAny(['reports.finance', 'payments.collect', 'payments.disburse'])) {
-    tasks.push(
-      list(`${base}/unallocated-parties`).then((res) => {
-        const items = res.items || [];
-        if (!items.length) return [];
-        return [{
-          id: 'unallocated_parties',
-          tier: 'followup',
-          icon: 'wallet',
-          title: `${int(items.length)} طرف لديه دفعات غير مخصصة على فواتير`,
-          desc: 'خصّص الدفعات المقدمة لتظهر أعمار الذمم وكشوف الحساب بدقة.',
-          href: '#/accounting/payments',
-          sig: `unalloc:${items.length}`,
-        }];
-      }).catch(() => []),
-    );
-  }
-
-  // 9. تنبيهات تغيّر تكلفة الاستبدال (للمتابعة)
-  if (hasAny(['procurement.view', 'procurement.invoice', 'reports.finance'])) {
-    tasks.push(
-      list(`${base}/replacement-costs?alerts=only`).then((res) => {
-        const items = res.items || [];
-        if (!items.length) return [];
-        const sample = summarizeNames(items, (x) => x.product_name || x.variant_name);
-        return [{
-          id: 'replacement_alerts',
-          tier: 'followup',
-          icon: 'bar-chart-3',
-          title: `${int(items.length)} صنف تغيّرت تكلفة استبداله`,
-          desc: sample ? `راجع هوامش الربح وأسعار البيع لـ: ${sample}` : 'راجع تكلفة الاستبدال مقارنة بأسعار البيع الحالية.',
-          href: '#/purchases/invoices',
-          sig: `rep:${items.length}`,
-        }];
-      }).catch(() => []),
-    );
-  }
-
-  const nested = await Promise.all(tasks);
-  return nested.flat().sort((a, b) => TIER[a.tier].order - TIER[b.tier].order);
+  return rawAlerts
+    .map((raw) => formatAlert(raw, baseCurrency))
+    .sort((a, b) => TIER[a.tier].order - TIER[b.tier].order);
 }
 
 /** ينشئ زر الجرس للشريط العلوي ويدير لوحة مركز التنبيهات الذكي. */
@@ -277,10 +214,23 @@ export function createNotificationsBell() {
     try {
       alerts = await fetchSmartAlerts(companyId, company?.base_currency || 'LYD');
       loaded = true;
+    } catch {
+      /* لا نُعطّل الواجهة عند انقطاع الشبكة المؤقت */
     } finally {
       loading = false;
       updateBadge();
     }
+  }
+
+  function syncStateToServer(alertId, mode, sig, untilMs) {
+    const { companyId } = getState();
+    if (!companyId) return;
+    const payload = mode === 'clear'
+      ? { alert_id: alertId, mode: 'clear' }
+      : { alert_id: alertId, mode, sig: sig || '', until_at: new Date(untilMs).toISOString() };
+    command(`/api/v2/companies/${companyId}/commands/notifications.set_state`, payload, {
+      intent: `notif:${alertId}:${mode}:${untilMs || 0}`,
+    }).catch(() => { /* تبقى النسخة المحلية نشطة إلى حين عودة الاتصال */ });
   }
 
   function openPanel() {
@@ -289,11 +239,13 @@ export function createNotificationsBell() {
       let showSnoozed = false;
 
       const snoozeAlert = (a, ms, mode) => {
+        const until = Date.now() + ms;
         const prefs = readPrefs();
-        prefs[a.id] = { until: Date.now() + ms, sig: a.sig, mode };
+        prefs[a.id] = { until, sig: a.sig, mode };
         writePrefs(prefs);
         updateBadge();
         paint();
+        syncStateToServer(a.id, mode, a.sig, until);
       };
 
       const unsnoozeAlert = (a) => {
@@ -302,6 +254,7 @@ export function createNotificationsBell() {
         writePrefs(prefs);
         updateBadge();
         paint();
+        syncStateToServer(a.id, 'clear', '', 0);
       };
 
       const renderCard = (a, suppressed) => h(`article.qd-nf-card.tier-${a.tier}`, {},
