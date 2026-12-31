@@ -17,7 +17,7 @@ export class DeviceService {
   }
 
   async enroll({ code, publicKey, ip }) {
-    const der = publicKeyDer(publicKey);
+    const der = await publicKeyDer(publicKey);
     if (!der) throw fail(422, 'DEVICE_KEY_INVALID');
     const norm = normalizeCode(code);
     // رمز بشكل خاطئ يُعدّ على العنوان كالخاطئ بشكل صحيح.
@@ -38,7 +38,7 @@ export class DeviceService {
 
   async openSession({ companyId, deviceId, nonce, signature }) {
     const { key } = await this.#one('SELECT app.device_key($1, $2, $3) AS key', [companyId, deviceId, nonce]);
-    if (!key || !verifyDevice(key, signedMessage(companyId, deviceId, nonce), signature)) throw fail(401, 'AUTH_FAILED');
+    if (!key || !(await verifyDevice(key, signedMessage(companyId, deviceId, nonce), signature))) throw fail(401, 'AUTH_FAILED');
     const token = newToken();
     const { id } = await this.#one('SELECT app.device_open_session($1, $2, $3, $4) AS id', [companyId, deviceId, nonce, sha256(token)]);
     if (!id) throw fail(401, 'AUTH_FAILED');
