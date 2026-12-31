@@ -190,8 +190,20 @@ async function apiJson(path, opts = {}) {
   return data;
 }
 
+function productById(productId) {
+  return (state.bundle?.products || []).find((pr) => pr.id === productId) || null;
+}
+
+function effectiveUnitPrice(productId, basePrice, qty) {
+  const base = Number(basePrice || 0);
+  const pr = productById(productId);
+  const tiers = (pr?.price_tiers || []).slice().sort((a, b) => Number(b.min_qty) - Number(a.min_qty));
+  const hit = tiers.find((t) => Number(qty || 1) >= Number(t.min_qty) && Number(t.unit_price) < base);
+  return hit ? Number(hit.unit_price) : base;
+}
+
 function cartSubtotal() {
-  return state.cart.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 1), 0);
+  return state.cart.reduce((sum, item) => sum + effectiveUnitPrice(item.product_id, item.price, item.qty) * Number(item.qty || 1), 0);
 }
 
 function selectedCity() {
@@ -298,6 +310,91 @@ function openWaitlistModal(product, variant) {
   document.body.appendChild(wrap);
 }
 
+function buildProductReviewsSection(product) {
+  const reviews = product.reviews || [];
+  const count = Number(product.rating_count || 0);
+  const avg = product.rating_avg != null ? Number(product.rating_avg).toFixed(1) : null;
+  const formWrap = el('div', { class: 'st-review-form', hidden: true });
+  const revName = el('input', { class: 'st-input', placeholder: 'اسمك الكريم', value: state.customerName });
+  const revPhone = el('input', { class: 'st-input', placeholder: 'رقم الهاتف (اختياري لتوثيق الشراء)', dir: 'ltr', value: state.customerPhone });
+  const revOrder = el('input', { class: 'st-input', placeholder: 'رقم الطلب ST-... (اختياري)', dir: 'ltr' });
+  const revRating = el('select', { class: 'st-select', 'aria-label': 'التقييم بالنجوم' },
+    el('option', { value: '5', selected: true }, '★★★★★ (5 - ممتاز)'),
+    el('option', { value: '4' }, '★★★★☆ (4 - جيد جداً)'),
+    el('option', { value: '3' }, '★★★☆☆ (3 - جيد)'),
+    el('option', { value: '2' }, '★★☆☆☆ (2 - مقبول)'),
+    el('option', { value: '1' }, '★☆☆☆☆ (1 - ضعيف)'),
+  );
+  const revComment = el('textarea', { class: 'st-input', rows: '2', placeholder: 'شاركنا رأيك في جودة الصنف...' });
+  const revMsg = el('div', {});
+  const sendBtn = el('button', {
+    type: 'button',
+    class: 'st-btn st-btn-primary st-btn-sm',
+    on: {
+      click: async () => {
+        sendBtn.disabled = true;
+        try {
+          const r = await apiJson('reviews', {
+            method: 'POST',
+            body: {
+              product_id: product.id,
+              customer_name: revName.value.trim(),
+              customer_phone: revPhone.value.trim() || null,
+              order_no: revOrder.value.trim() || null,
+              rating: Number(revRating.value || 5),
+              comment: revComment.value.trim() || null,
+            },
+          });
+          mount(revMsg, el('div', { class: 'st-notice st-notice-ok' }, r.verified_purchase
+            ? 'شكراً لتقييمك الموثق! سيظهر فور اعتماده من المتجر.'
+            : 'تم إرسال تقييمك بنجاح وسيظهر بعد مراجعة المتجر.'));
+          revComment.value = '';
+        } catch (err) {
+          mount(revMsg, el('div', { class: 'st-notice st-notice-err' }, err.message));
+        } finally {
+          sendBtn.disabled = false;
+        }
+      },
+    },
+  }, 'إرسال التقييم');
+
+  mount(formWrap,
+    el('label', { class: 'st-field' }, el('span', {}, 'الاسم *'), revName),
+    el('label', { class: 'st-field' }, el('span', {}, 'التقييم *'), revRating),
+    el('div', { class: 'st-row-2' },
+      el('label', { class: 'st-field' }, el('span', {}, 'رقم الطلب (لتوثيق الشراء)'), revOrder),
+      el('label', { class: 'st-field' }, el('span', {}, 'رقم الهاتف'), revPhone),
+    ),
+    el('label', { class: 'st-field' }, el('span', {}, 'تعليقك'), revComment),
+    revMsg,
+    sendBtn,
+  );
+
+  const toggleBtn = el('button', {
+    type: 'button',
+    class: 'st-btn st-btn-sm',
+    on: { click: () => { formWrap.hidden = !formWrap.hidden; } },
+  }, 'أضف تقييمك');
+
+  return el('div', { class: 'st-reviews-box' },
+    el('div', { class: 'st-reviews-head' },
+      el('strong', {}, count > 0 ? `تقييمات الزبائن — ★ ${avg} (${count})` : 'تقييمات الزبائن'),
+      toggleBtn,
+    ),
+    formWrap,
+    !reviews.length
+      ? el('div', { class: 'st-card-meta' }, 'لا توجد تقييمات معتمدة بعد. كن أول من يقيّم هذا الصنف!')
+      : el('div', { class: 'st-reviews-list' }, ...reviews.map((rv) => el('div', { class: 'st-review-item' },
+        el('div', { class: 'st-review-top' },
+          el('strong', {}, rv.customer_name),
+          rv.verified_purchase ? el('span', { class: 'st-verified-tag' }, 'شراء موثق ✓') : null,
+          el('span', { class: 'st-stars' }, '★'.repeat(Number(rv.rating || 5)) + '☆'.repeat(5 - Number(rv.rating || 5))),
+        ),
+        rv.comment ? el('p', { class: 'st-review-comment' }, rv.comment) : null,
+      ))),
+  );
+}
+
 function openProductModal(product) {
   const cur = state.bundle?.store?.currency_label || 'د.ل';
   const variants = product.variants || [];
@@ -352,8 +449,27 @@ function openProductModal(product) {
         product.description ? el('p', {}, product.description) : null,
         priceEl,
         stockEl,
+        (product.price_tiers || []).length ? el('div', { class: 'st-tier-box' },
+          el('div', { class: 'st-card-meta' }, 'عروض الكميات (تُطبّق تلقائياً في السلة):'),
+          el('div', { class: 'st-tier-list' }, ...(product.price_tiers || []).map((t) => el('button', {
+            type: 'button',
+            class: 'st-tier-chip',
+            on: {
+              click: () => {
+                if (Number(chosen?.available_qty ?? 0) >= Number(t.min_qty)) {
+                  addToCart(product, chosen, Number(t.min_qty));
+                  close();
+                  openCartDrawer();
+                } else {
+                  showToast('الكمية المطلوبة للعرض تتجاوز المتاح حالياً');
+                }
+              },
+            },
+          }, `${t.label ? `${t.label}: ` : ''}${t.min_qty}+ قطع ← ${fmtMoney(t.unit_price, cur)}`))),
+        ) : null,
         variants.length > 1 ? el('div', { class: 'st-field' }, el('span', {}, 'اختر المواصفات / التنويعة'), chipsWrap) : null,
         actionWrap,
+        buildProductReviewsSection(product),
       ),
     ),
   );
@@ -486,18 +602,25 @@ function openCartDrawer() {
       on: { change: (e) => { state.cityId = e.target.value; scheduleAbandonCapture(); paintDrawer(); } },
     }, ...cities.map((c) => el('option', { value: c.city_id, selected: String(c.city_id) === String(state.cityId) }, `${c.name} — ${fmtMoney(c.fee, cur)}${c.eta ? ` (${c.eta})` : ''}`)));
 
-    const itemsNodes = state.cart.map((it, idx) => el('div', { class: 'st-cart-item' },
+    const itemsNodes = state.cart.map((it, idx) => {
+      const eff = effectiveUnitPrice(it.product_id, it.price, it.qty);
+      const saved = Math.max(0, (Number(it.price || 0) - eff) * Number(it.qty || 1));
+      return el('div', { class: 'st-cart-item' },
       el('div', {},
         el('strong', {}, it.product_name),
         it.variant_label ? el('div', { class: 'st-card-meta' }, it.variant_label) : null,
-        el('div', { class: 'st-card-meta' }, fmtMoney(it.price, cur)),
+        el('div', { class: 'st-card-meta' },
+          fmtMoney(eff, cur),
+          saved > 0 ? el('span', { class: 'st-tier-saved' }, ` (وفّرت ${fmtMoney(saved, cur)})`) : null,
+        ),
       ),
       el('div', { class: 'st-qty-box' },
         el('button', { class: 'st-qty-btn', type: 'button', 'aria-label': 'إنقاص', on: { click: () => { if (it.qty > 1) it.qty -= 1; else state.cart.splice(idx, 1); state.promo = null; saveCart(); updateCartBadges(); paintDrawer(); } } }, '−'),
         el('span', {}, String(it.qty)),
         el('button', { class: 'st-qty-btn', type: 'button', 'aria-label': 'زيادة', on: { click: () => { it.qty += 1; state.promo = null; saveCart(); updateCartBadges(); paintDrawer(); } } }, '+'),
       ),
-    ));
+    );
+    });
 
     mount(bodyEl,
       freeAt > 0 ? el('div', { class: 'st-notice' }, subtotal >= freeAt ? 'تهانينا! مؤهل للتوصيل المجاني' : `أضف بقيمة ${fmtMoney(freeAt - subtotal, cur)} للحصول على توصيل مجاني`) : null,
@@ -570,6 +693,13 @@ function openCartDrawer() {
       },
     }, `تأكيد الطلب — ${fmtMoney(total, cur)}`);
 
+    const shareLines = state.cart.map((it) => {
+      const eff = effectiveUnitPrice(it.product_id, it.price, it.qty);
+      return `• ${it.product_name}${it.variant_label ? ` (${it.variant_label})` : ''} × ${it.qty} = ${fmtMoney(eff * it.qty, cur)}`;
+    }).join('\n');
+    const shareText = `مرحباً ${state.bundle?.store?.name || ''}، أرغب بطلب هذه السلة:\n${shareLines}\nالإجمالي: ${fmtMoney(total, cur)}`;
+    const waCartHref = waHref(state.bundle?.store?.whatsapp_phone, shareText);
+
     mount(footEl,
       el('div', { class: 'st-summary' },
         el('div', { class: 'st-summary-line' }, el('span', {}, 'المجموع الفرعي'), el('span', {}, fmtMoney(subtotal, cur))),
@@ -578,6 +708,19 @@ function openCartDrawer() {
         el('div', { class: 'st-summary-line st-summary-total' }, el('span', {}, 'الإجمالي'), el('span', {}, fmtMoney(total, cur))),
       ),
       submitBtn,
+      el('div', { class: 'st-cart-share-row' },
+        waCartHref ? el('a', { class: 'st-btn st-btn-sm st-wa-share-btn', href: waCartHref }, 'إرسال السلة عبر واتساب') : null,
+        el('button', {
+          class: 'st-btn st-btn-sm',
+          type: 'button',
+          on: {
+            click: async () => {
+              await navigator.clipboard?.writeText(shareText).catch(() => {});
+              showToast('تم نسخ ملخص السلة');
+            },
+          },
+        }, 'نسخ ملخص السلة'),
+      ),
     );
   }
 
@@ -730,11 +873,15 @@ function renderStore() {
         ),
         el('div', { class: 'st-card-body' },
           el('div', { class: 'st-card-meta' }, [p.category_name, p.brand_name].filter(Boolean).join(' · ') || 'منتج متاح'),
-          el('h3', { class: 'st-card-title' }, p.name),
+          el('h3', { class: 'st-card-title', on: { click: () => openProductModal(p) } }, p.name),
           el('div', { class: 'st-price-row' },
             el('span', { class: 'st-price' }, fmtMoney(p.price, cur)),
             p.compare_at_price ? el('span', { class: 'st-compare' }, fmtMoney(p.compare_at_price, cur)) : null,
           ),
+          (Number(p.rating_count || 0) > 0 || (p.price_tiers || []).length > 0) ? el('div', { class: 'st-card-signals' },
+            Number(p.rating_count || 0) > 0 ? el('span', { class: 'st-rating-badge' }, `★ ${Number(p.rating_avg || 0).toFixed(1)} (${p.rating_count})`) : null,
+            (p.price_tiers || []).length > 0 ? el('span', { class: 'st-tier-badge' }, `عرض ${p.price_tiers[0].min_qty}+ قطع`) : null,
+          ) : null,
           el('div', { class: 'st-card-foot' },
             totalAvail <= 0
               ? el('button', { class: 'st-btn st-btn-sm', type: 'button', on: { click: () => openWaitlistModal(p, firstAvail) } }, 'أخبرني عند التوفر')

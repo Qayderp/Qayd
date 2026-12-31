@@ -5,7 +5,7 @@ import { readProductMediaBuffer } from './media.js';
 import { clientIp, HttpError, readJson } from './security.js';
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/;
-const PUBLIC_STORE_RE = /^\/api\/v2\/public\/store\/([a-z0-9][a-z0-9-]{1,48}[a-z0-9])\/(bundle|promo\/validate|orders|orders\/track|cart|waitlist|media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-([0-9a-f]{16})\.webp))$/;
+const PUBLIC_STORE_RE = /^\/api\/v2\/public\/store\/([a-z0-9][a-z0-9-]{1,48}[a-z0-9])\/(bundle|promo\/validate|orders|orders\/track|cart|waitlist|reviews|media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-([0-9a-f]{16})\.webp))$/;
 
 function baseHeaders(requestId, config, extra = {}) {
   return {
@@ -169,6 +169,12 @@ export async function handlePublicStore(req, res, url, requestId, { pool, config
 
     if (action === 'waitlist') {
       const { rows } = await pool.query('SELECT app.join_public_waitlist($1, $2::jsonb, $3) AS result', [slug, JSON.stringify(body), ipHash]);
+      sendJson(req, res, 201, rows[0].result, requestId, config);
+      return;
+    }
+
+    if (action === 'reviews') {
+      const { rows } = await pool.query('SELECT app.submit_public_store_review($1, $2::jsonb, $3) AS result', [slug, JSON.stringify(body), ipHash]);
       sendJson(req, res, 201, rows[0].result, requestId, config);
       return;
     }

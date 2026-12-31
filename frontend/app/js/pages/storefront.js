@@ -272,6 +272,7 @@ registerPage('store-overview', async (container) => {
     ['كوبونات فعالة', stats.active_promos ?? 0],
     ['سلات متروكة', stats.open_carts ?? 0],
     ['قائمة الانتظار', stats.waiting_list ?? 0, restockedCount > 0 ? h('span.qd-badge.qd-st-restock-badge', {}, `${restockedCount} توفّر الآن ✓`) : null],
+    ['تقييمات بانتظار المراجعة', stats.pending_reviews ?? 0],
   ];
 
   mount(container,
@@ -493,6 +494,51 @@ registerPage('store-catalog', async (container) => {
               },
             },
           }, 'المتغيرات والأمان'),
+          h('button.qd-btn', {
+            type: 'button',
+            disabled: !canManage,
+            on: {
+              click: async () => {
+                const tRes = await list(`/api/v2/companies/${co}/store/products/${it.id}/tiers`, { signal: routeSignal() });
+                const tierRows = [];
+                const tbodyT = h('tbody', {});
+                function addTierRow(t = { min_qty: 2, unit_price: it.price, label: '' }) {
+                  const minIn = h('input.qd-input.qd-store-num', { type: 'number', min: '2', step: '1', value: String(t.min_qty ?? 2), 'aria-label': 'الحد الأدنى للكمية' });
+                  const prIn = h('input.qd-input.qd-store-num', { type: 'number', min: '0', step: '0.5', value: String(t.unit_price ?? it.price ?? 0), 'aria-label': 'سعر القطعة' });
+                  const lblIn = h('input.qd-input', { value: t.label || '', placeholder: 'مثال: عرض قطعتين' });
+                  const entry = { minIn, prIn, lblIn, tr: null };
+                  const delBtn = h('button.qd-btn', { type: 'button', on: { click: () => { const ix = tierRows.indexOf(entry); if (ix >= 0) tierRows.splice(ix, 1); entry.tr?.remove(); } } }, 'حذف');
+                  entry.tr = h('tr', {}, h('td', {}, minIn), h('td', {}, prIn), h('td', {}, lblIn), h('td', {}, delBtn));
+                  tierRows.push(entry);
+                  tbodyT.appendChild(entry.tr);
+                }
+                (tRes.items || []).forEach((t) => addTierRow(t));
+                const addBtn = h('button.qd-btn', { type: 'button', on: { click: () => addTierRow({ min_qty: Math.max(2, tierRows.length + 2), unit_price: it.price, label: '' }) } }, '+ إضافة شريحة كمية');
+                storeFormDialog({
+                  title: `عروض الكميات — ${it.name}`,
+                  confirmLabel: 'حفظ شرائح الأسعار',
+                  body: h('div.qd-store-dialog-form', {},
+                    h('p.qd-muted', {}, 'حدد سعر القطعة المخفّض عند شراء كمية محددة (يُطبّق تلقائياً في السلة وفي الخادم عند إنشاء الطلب).'),
+                    h('div.qd-table-wrap', {}, h('table.qd-table', {},
+                      h('thead', {}, h('tr', {}, h('th', {}, 'الحد الأدنى'), h('th', {}, 'سعر القطعة'), h('th', {}, 'وصف العرض'), h('th', {}, ''))),
+                      tbodyT,
+                    )),
+                    addBtn,
+                  ),
+                  onConfirm: async () => {
+                    const tiers = tierRows.map(({ minIn, prIn, lblIn }) => ({
+                      min_qty: Number(minIn.value || 2),
+                      unit_price: Number(prIn.value || 0),
+                      label: lblIn.value.trim() || null,
+                    }));
+                    await command(`/api/v2/companies/${co}/commands/store.set_product_tiers`, { product: it.id, tiers });
+                    toast('تم حفظ عروض الكميات بنجاح', 'ok');
+                    load();
+                  },
+                });
+              },
+            },
+          }, 'عروض الكميات'),
         )),
       );
     }));
@@ -1486,10 +1532,14 @@ registerPage('store-recovery', async (container) => {
 
   async function load() {
     mount(wrap, h('div.qd-card', {}, skeleton(4)));
-    const recRes = await get(`/api/v2/companies/${co}/store/recovery`, { signal: routeSignal() });
+    const [recRes, revRes] = await Promise.all([
+      get(`/api/v2/companies/${co}/store/recovery`, { signal: routeSignal() }),
+      list(`/api/v2/companies/${co}/store/reviews`, { signal: routeSignal() }).catch(() => ({ items: [] })),
+    ]);
     const data = recRes?.body || recRes || {};
     const carts = data.carts || [];
     const waitlist = data.waitlist || [];
+    const reviews = revRes?.items || [];
 
     const cartsSec = h('section.qd-card', {},
       h('h2', {}, `السلات المتروكة (${carts.length})`),
@@ -1539,7 +1589,37 @@ registerPage('store-recovery', async (container) => {
         )),
     );
 
-    mount(wrap, cartsSec, waitSec);
+    const moderateRev = async (review, status) => {
+      await command(`/api/v2/companies/${co}/commands/store.moderate_review`, { review, status });
+      toast(status === 'approved' ? 'تم اعتماد ونشر التقييم في المتجر' : 'تم تحديث حالة التقييم', 'ok');
+      load();
+    };
+    const revSec = h('section.qd-card', {},
+      h('h2', {}, `تقييمات الزبائن (${reviews.length})`),
+      !reviews.length
+        ? h('p.qd-muted', {}, 'لا توجد تقييمات مرسلة من الزبائن بعد.')
+        : h('div.qd-table-wrap', {}, h('table.qd-table', {},
+          h('thead', {}, h('tr', {}, h('th', {}, 'الصنف'), h('th', {}, 'الزبون'), h('th', {}, 'التقييم والتعليق'), h('th', {}, 'الحالة'), h('th', {}, 'إجراء'))),
+          h('tbody', {}, ...reviews.map((rv) => h('tr', {},
+            h('td', {}, h('strong', {}, rv.product_name)),
+            h('td', {},
+              h('strong', {}, rv.customer_name),
+              rv.verified_purchase ? h('div', {}, h('span.qd-badge.qd-st-verified-badge', {}, 'شراء موثق ✓')) : null,
+            ),
+            h('td', {},
+              h('div.qd-num', {}, '★'.repeat(Number(rv.rating || 5)) + '☆'.repeat(5 - Number(rv.rating || 5))),
+              rv.comment ? h('div.qd-muted', {}, rv.comment) : null,
+            ),
+            h('td', {}, h('span.qd-badge', {}, rv.status === 'approved' ? 'منشور' : rv.status === 'hidden' ? 'مخفي' : 'بانتظار المراجعة')),
+            h('td', {}, h('div.qd-store-actions', {},
+              rv.status !== 'approved' ? h('button.qd-btn-primary', { type: 'button', on: { click: () => moderateRev(rv.id, 'approved') } }, 'اعتماد للنشر') : null,
+              rv.status !== 'hidden' ? h('button.qd-btn', { type: 'button', on: { click: () => moderateRev(rv.id, 'hidden') } }, 'إخفاء') : null,
+            )),
+          ))),
+        )),
+    );
+
+    mount(wrap, cartsSec, waitSec, revSec);
   }
 
   mount(container,

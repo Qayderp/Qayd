@@ -567,3 +567,23 @@ body { font-family: var(--st-font, 'IBM Plex Sans Arabic', system-ui, sans-serif
 .st-subpills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(128,128,128,0.22); }
 .st-subpills[hidden] { display: none; }
 .st-subpill { font-size: 0.84rem; padding: 6px 12px; }
+
+.st-card-signals { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.st-rating-badge { font-size: 12px; font-weight: 700; color: #b45309; background: rgba(245, 158, 11, 0.14); padding: 2px 8px; border-radius: 999px; }
+.st-tier-badge { font-size: 12px; font-weight: 700; color: #047857; background: rgba(16, 185, 129, 0.14); padding: 2px 8px; border-radius: 999px; }
+.st-tier-box { display: grid; gap: 6px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--st-accent) 7%, transparent); border: 1px dashed color-mix(in srgb, var(--st-accent) 30%, transparent); }
+.st-tier-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-tier-chip { border: 1px solid color-mix(in srgb, var(--st-accent) 40%, transparent); background: var(--st-surface); color: var(--st-ink); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.st-tier-saved { color: #047857; font-weight: 700; }
+.st-reviews-box { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--st-border); margin-top: 8px; }
+.st-reviews-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.st-review-form { display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--st-ink) 4%, transparent); }
+.st-reviews-list { display: grid; gap: 8px; }
+.st-review-item { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--st-border); display: grid; gap: 4px; }
+.st-review-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+.st-verified-tag { font-size: 11px; font-weight: 700; color: #047857; background: rgba(16, 185, 129, 0.14); padding: 1px 7px; border-radius: 999px; }
+.st-stars { color: #d97706; letter-spacing: 1px; margin-inline-start: auto; }
+.st-review-comment { margin: 0; font-size: 13px; opacity: 0.9; }
+.st-cart-share-row { display: flex; gap: 8px; margin-top: 8px; }
+.st-cart-share-row > * { flex: 1; text-align: center; }
+.st-wa-share-btn { background: rgba(16, 185, 129, 0.14); color: #047857; border-color: rgba(16, 185, 129, 0.35); }

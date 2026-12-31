@@ -648,6 +648,18 @@ export const COMMANDS = {
     id: uuid,
     status: oneOf('open', 'contacted', 'recovered', 'dismissed', 'waiting', 'notified', 'converted'),
   }),
+  'store.set_product_tiers': company({
+    product: uuid,
+    tiers: list(object({
+      min_qty: number,
+      unit_price: money,
+      label: nullable(text(0, 80)),
+    }), 10),
+  }),
+  'store.moderate_review': company({
+    review: uuid,
+    status: oneOf('approved', 'hidden', 'delete'),
+  }),
 };
 
 /** جسم الأمر: مخطط الغلاف وحمولته معاً. */
