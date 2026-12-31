@@ -19,7 +19,7 @@ import { askAssistant } from '../ai/runner.js';
 import { cancelDraftProposal, confirmDraftProposal } from '../ai/drafts.js';
 import { decryptApiKey, encryptApiKey } from '../ai/crypto.js';
 import { checkAiRateLimit } from '../ai/rate-limit.js';
-import { testProviderConnection } from '../ai/providers.js';
+import { listProviderModels, testProviderConnection } from '../ai/providers.js';
 function newOpId() {
   const b = crypto.randomBytes(16);
   const t = BigInt(Date.now());
@@ -196,6 +196,13 @@ export const ROUTES = [
   ['POST', '/api/v2/companies/{id}/ai/ask', 'session', {
     question: (v) => (v === undefined || v === null ? '' : String(v).trim().slice(0, 1200)),
     input_mode: (v) => (v === 'voice' || v === 'image' ? v : 'text'),
+    history: (v) => {
+      if (!Array.isArray(v)) return [];
+      return v.slice(-10)
+        .filter((m) => m && typeof m === 'object' && (m.role === 'user' || m.role === 'assistant'))
+        .map((m) => ({ role: m.role, text: String(m.text || '').trim().slice(0, 800) }))
+        .filter((m) => m.text);
+    },
     image: (v, f) => {
       if (v === undefined || v === null) return undefined;
       if (typeof v !== 'object' || Array.isArray(v)) return bad(f);
@@ -213,6 +220,7 @@ export const ROUTES = [
       token: x.session,
       companyId: x.params.id,
       question: x.body.question,
+      history: x.body.history || [],
       inputMode: x.body.input_mode,
       image: x.body.image || null,
       signal: x.signal,
@@ -350,6 +358,52 @@ export const ROUTES = [
       const suffix = showDetail && (statusPart || detailPart)
         ? ` (${[statusPart, detailPart].filter(Boolean).join(': ')})`
         : '';
+      return { status: 422, body: { ok: false, error: code, message: `${baseMsg}${suffix}` } };
+    }
+  }],
+  ['POST', '/api/v2/companies/{id}/ai/models', 'session', {
+    provider: F.short,
+    base_url: (v) => (v === undefined || v === null || v === '' ? undefined : String(v).trim().slice(0, 300)),
+    api_key: (v) => (v === undefined || v === null || v === '' ? undefined : String(v).trim().slice(0, 500)),
+    target: (v) => (v === 'fallback' ? 'fallback' : 'primary'),
+  }, async (s, x) => {
+    const b = x.body;
+    const rl = checkAiRateLimit(`models:${x.params.id}`, 12, 60_000);
+    if (!rl.ok) return { status: 429, retryAfter: rl.retryAfter, body: { ok: false, error: 'AI_RATE_LIMITED', message: 'تم تجاوز الحد المؤقت لجلب النماذج. حاول بعد قليل.' } };
+    const { rows } = await withCompanyContext(s.pool, { token: x.session, companyId: x.params.id, readOnly: true }, (c) =>
+      c.query('SELECT * FROM app.ai_test_config()'));
+
+    let apiKey = b.api_key || '';
+    if (!apiKey) {
+      const saved = rows[0];
+      const savedEnc = b.target === 'fallback' ? saved?.fallback_api_key_enc : saved?.api_key_enc;
+      const savedProvider = b.target === 'fallback' ? saved?.fallback_provider : saved?.provider;
+      const savedBaseUrl = b.target === 'fallback' ? saved?.fallback_base_url : saved?.base_url;
+      if (savedEnc) {
+        if (b.provider !== savedProvider || String(b.base_url || '') !== String(savedBaseUrl || '')) {
+          return { status: 422, body: { ok: false, error: 'KEY_TARGET_MISMATCH', message: 'لأمان مفتاحك، أدخل المفتاح يدوياً عند تغيير المزوّد أو رابط الخادم.' } };
+        }
+        apiKey = decryptApiKey(x.config.aiKeys || x.config.mfaKeys, savedEnc);
+      }
+    }
+    try {
+      const models = await listProviderModels({ provider: b.provider, baseUrl: b.base_url, apiKey, signal: x.signal });
+      return { body: { ok: true, models } };
+    } catch (e) {
+      const code = e?.code || 'AI_PROVIDER_ERROR';
+      const msgs = {
+        AI_KEY_REQUIRED: 'أدخل مفتاح الربط أولاً لجلب النماذج المتاحة.',
+        AI_AUTH_FAILED: 'تعذّر التحقق من المفتاح — تأكد أنه صحيح ومفعّل عند المزوّد.',
+        AI_RATE_LIMIT: 'تم بلوغ حد الطلبات المؤقت عند المزوّد. حاول بعد قليل.',
+        AI_TIMEOUT: 'انتهت مهلة الاتصال بالمزوّد. حاول مجدداً.',
+        AI_BASE_URL_BLOCKED: 'رابط الخادم غير مسموح به لأسباب أمنية.',
+        AI_BASE_URL_INVALID: 'رابط الخادم غير صحيح.',
+        AI_BASE_URL_REQUIRED: 'أدخل رابط الخادم المتوافق أولاً.',
+        AI_BASE_URL_DNS_FAILED: 'تعذّر الوصول إلى نطاق الخادم (DNS).',
+        AI_NETWORK_ERROR: 'تعذّر الوصول إلى خادم المزوّد عبر الشبكة.',
+      };
+      const baseMsg = msgs[code] || 'تعذّر جلب قائمة النماذج من المزوّد.';
+      const suffix = e?.status || e?.detail ? ` (${[e?.status ? `HTTP ${e.status}` : '', e?.detail ? String(e.detail).slice(0, 120) : ''].filter(Boolean).join(': ')})` : '';
       return { status: 422, body: { ok: false, error: code, message: `${baseMsg}${suffix}` } };
     }
   }],

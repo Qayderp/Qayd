@@ -871,6 +871,9 @@ dialog.qd-dialog.qp-wide-dlg { max-width: 980px; }
 .qd-ai-check { display: flex; align-items: center; gap: 8px; }
 .qd-ai-btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .qd-ai-fallback-panel { flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--ds-border, #e2e8f0); border-radius: 10px; background: var(--ds-bg-subtle, #f8fafc); }
+.qd-ai-head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.qd-ai-model-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.qd-ai-model-row > input { flex: 1; min-width: 180px; }
 .qd-ai-key-state { font-size: 13px; }
 .qd-ai-settings-feedback { min-height: 22px; margin: 8px 0 0; }
 .qd-ai-audit-box { margin-top: 20px; }

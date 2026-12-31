@@ -6,7 +6,7 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 
 export const DEFAULT_MODELS = {
-  gemini: 'gemini-2.5-flash',
+  gemini: 'gemini-3.5-flash-lite',
   openai: 'gpt-4o-mini',
   anthropic: 'claude-3-5-haiku-latest',
   openai_compat: 'llama-3.3-70b-versatile',
@@ -269,10 +269,23 @@ export async function resolveSafeBaseUrl(raw, lookupImpl = dns.lookup) {
   return { url: clean, pinnedAddress: records[0].address, pinnedFamily: records[0].family };
 }
 
-export async function callProvider({ provider, model, baseUrl, apiKey, system, userMessage, image = null, maxTokens = 600, fetchImpl = globalThis.fetch, lookupImpl = dns.lookup, signal = null }) {
+function normalizeHistory(history) {
+  if (!Array.isArray(history) || !history.length) return [];
+  const out = [];
+  for (const item of history.slice(-10)) {
+    if (!item || typeof item !== 'object') continue;
+    const role = item.role === 'assistant' ? 'assistant' : item.role === 'user' ? 'user' : null;
+    const text = String(item.text || '').trim().slice(0, 800);
+    if (role && text) out.push({ role, text });
+  }
+  return out;
+}
+
+export async function callProvider({ provider, model, baseUrl, apiKey, system, userMessage, history = [], image = null, maxTokens = 600, fetchImpl = globalThis.fetch, lookupImpl = dns.lookup, signal = null }) {
   const m = String(model || DEFAULT_MODELS[provider] || DEFAULT_MODELS.gemini).trim();
   const key = String(apiKey || '').trim();
   const img = image ? validateImageAttachment(image) : null;
+  const hist = normalizeHistory(history);
 
   if ((provider === 'gemini' || provider === 'openai' || provider === 'anthropic') && !key) {
     const err = new Error('AI_KEY_REQUIRED');
@@ -285,6 +298,10 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent`;
     const parts = [{ text: userMessage }];
     if (img) parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
+    const contents = [
+      ...hist.map((h) => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.text }] })),
+      { role: 'user', parts },
+    ];
     const data = await fetchJson(url, {
       method: 'POST',
       headers: {
@@ -293,7 +310,7 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
       },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts }],
+        contents,
         generationConfig: { temperature: 0, maxOutputTokens: maxTokens },
       }),
     }, fetchImpl, signal);
@@ -333,6 +350,7 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
         max_tokens: maxTokens,
         messages: [
           { role: 'system', content: system },
+          ...hist.map((h) => ({ role: h.role, content: h.text })),
           { role: 'user', content: userContent },
         ],
       }),
@@ -365,7 +383,22 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
         max_tokens: maxTokens,
         temperature: 0,
         system,
-        messages: [{ role: 'user', content: userContent }],
+        messages: (() => {
+          const merged = [];
+          for (const h of hist) {
+            if (!merged.length && h.role !== 'user') continue;
+            const prev = merged[merged.length - 1];
+            if (prev && prev.role === h.role) prev.content = `${prev.content}\n${h.text}`;
+            else merged.push({ role: h.role, content: h.text });
+          }
+          const prev = merged[merged.length - 1];
+          if (prev && prev.role === 'user' && typeof userContent === 'string') {
+            prev.content = `${prev.content}\n${userContent}`;
+          } else {
+            merged.push({ role: 'user', content: userContent });
+          }
+          return merged;
+        })(),
       }),
     }, fetchImpl, signal);
     const text = (data.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('').trim();
@@ -396,4 +429,79 @@ export async function testProviderConnection({ provider, model, baseUrl, apiKey,
     signal,
   });
   return { ok: true, reply: res.text.slice(0, 40), tokensIn: res.tokensIn, tokensOut: res.tokensOut };
+}
+
+export async function listProviderModels({ provider, baseUrl, apiKey, fetchImpl = globalThis.fetch, lookupImpl = dns.lookup, signal = null }) {
+  const key = String(apiKey || '').trim();
+  if ((provider === 'gemini' || provider === 'openai' || provider === 'anthropic') && !key) {
+    const err = new Error('AI_KEY_REQUIRED');
+    err.code = 'AI_KEY_REQUIRED';
+    throw err;
+  }
+
+  if (provider === 'gemini') {
+    const data = await fetchJson('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', {
+      method: 'GET',
+      headers: { 'x-goog-api-key': key },
+    }, fetchImpl, signal);
+    const models = (Array.isArray(data?.models) ? data.models : [])
+      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map((m) => {
+        const id = String(m.name || '').replace(/^models\//i, '').trim();
+        const display = String(m.displayName || '').trim();
+        return { id, label: display && display !== id ? `${display} (${id})` : id };
+      })
+      .filter((m) => m.id && !/embedding|aqa|imagen|veo|tts/i.test(m.id));
+    models.sort((a, b) => b.id.localeCompare(a.id));
+    return models;
+  }
+
+  if (provider === 'openai' || provider === 'openai_compat') {
+    const root = provider === 'openai'
+      ? 'https://api.openai.com/v1'
+      : (await resolveSafeBaseUrl(baseUrl, lookupImpl)).url;
+    if (!root) {
+      const err = new Error('AI_BASE_URL_REQUIRED');
+      err.code = 'AI_BASE_URL_REQUIRED';
+      throw err;
+    }
+    const endpointRoot = root.replace(/\/chat\/completions$/i, '');
+    const headers = {};
+    if (key) headers.Authorization = `Bearer ${key}`;
+    const data = await fetchJson(`${endpointRoot}/models`, { method: 'GET', headers }, fetchImpl, signal);
+    const rawList = Array.isArray(data?.data) ? data.data : (Array.isArray(data?.models) ? data.models : []);
+    let models = rawList
+      .map((m) => {
+        const id = String(m?.id || m?.name || '').trim();
+        const display = String(m?.name && m?.id && m.name !== m.id ? m.name : '').trim();
+        return { id, label: display ? `${display} (${id})` : id };
+      })
+      .filter((m) => m.id);
+    if (provider === 'openai') {
+      models = models.filter((m) => /^(gpt-|o[1-9]|chatgpt-)/i.test(m.id) && !/realtime|audio|transcribe|tts|search-api/i.test(m.id));
+    }
+    models.sort((a, b) => a.id.localeCompare(b.id));
+    return models.slice(0, 150);
+  }
+
+  if (provider === 'anthropic') {
+    const data = await fetchJson('https://api.anthropic.com/v1/models?limit=100', {
+      method: 'GET',
+      headers: {
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+      },
+    }, fetchImpl, signal);
+    return (Array.isArray(data?.data) ? data.data : [])
+      .map((m) => {
+        const id = String(m?.id || '').trim();
+        const display = String(m?.display_name || '').trim();
+        return { id, label: display && display !== id ? `${display} (${id})` : id };
+      })
+      .filter((m) => m.id);
+  }
+
+  const err = new Error('AI_PROVIDER_UNSUPPORTED');
+  err.code = 'AI_PROVIDER_UNSUPPORTED';
+  throw err;
 }

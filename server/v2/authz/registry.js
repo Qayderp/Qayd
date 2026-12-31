@@ -302,6 +302,7 @@ export const COMPANY_ACTIONS = {
   '/api/v2/companies/{id}/ai/drafts/{proposal}/cancel': { permissions: ['ai.draft'], scope: 'any' },
   '/api/v2/companies/{id}/ai/settings': { permissions: ['ai.settings.manage'], scope: 'company' },
   '/api/v2/companies/{id}/ai/test-connection': { permissions: ['ai.settings.manage'], scope: 'company' },
+  '/api/v2/companies/{id}/ai/models': { permissions: ['ai.settings.manage'], scope: 'company' },
   '/api/v2/companies/{id}/items/{product}/image': { permissions: ['catalog.manage'], scope: 'company' },
   '/api/v2/companies/{id}/invitations/{invitation}/link': { permissions: ['members.invite'], scope: 'company' },
 };

@@ -6,7 +6,7 @@ import { registerPage } from '../router.js';
 import { getState, hasAny } from '../state.js';
 
 const PROVIDERS = [
-  { id: 'gemini', label: 'جيميناي', defaultModel: 'gemini-2.5-flash' },
+  { id: 'gemini', label: 'جيميناي', defaultModel: 'gemini-3.5-flash-lite' },
   { id: 'openai', label: 'شات جي بي تي', defaultModel: 'gpt-4o-mini' },
   { id: 'anthropic', label: 'كلود', defaultModel: 'claude-3-5-haiku-latest' },
   { id: 'openai_compat', label: 'خادم متوافق أو محلي', defaultModel: 'llama-3.3-70b-versatile' },
@@ -133,6 +133,7 @@ registerPage('ai-assistant', async (container) => {
   let voiceAllowed = true;
   let recognition = null;
   let isRecording = false;
+  let chatHistory = []; // ذاكرة المحادثة الحالية (آخر 10 رسائل)
 
   const imagePillText = h('span.qd-ai-img-text', {}, '');
   const clearImageBtn = h('button.qd-btn.qd-ai-btn-xs', {
@@ -348,11 +349,13 @@ registerPage('ai-assistant', async (container) => {
       sendBtn.disabled = true;
 
       const userLabel = img ? `${q || 'اقرأ صورة الفاتورة وحضّر مسودة للمعاينة'} (مرفق: ${img.name})` : q;
+      const historyToSend = chatHistory.slice(-10);
       addBubble('user', userLabel);
       try {
         const payload = {
           question: q,
           input_mode: modeToSend,
+          history: historyToSend,
           ...(img ? { image: { mimeType: img.mimeType, data: img.data } } : {}),
         };
         const res = (await post(`/api/v2/companies/${companyId}/ai/ask`, payload)).body;
@@ -360,7 +363,13 @@ registerPage('ai-assistant', async (container) => {
         const meta = (res.status === 'ok' || res.status === 'draft_prepared') && res.metrics
           ? `الزمن: ${Math.round((res.metrics.guardrailMs || 0) + (res.metrics.toolMs || 0) + (res.metrics.llmMs || 0))} مللي ثانية${routeNote}`
           : (STATUS_LABELS[res.status] || '');
-        addBubble('assistant', res.answer || 'لا أملك هذه المعلومة حالياً.', meta);
+        const botAnswer = res.answer || 'لا أملك هذه المعلومة حالياً.';
+        addBubble('assistant', botAnswer, meta);
+        if (res.ok) {
+          chatHistory.push({ role: 'user', text: userLabel.slice(0, 800) });
+          chatHistory.push({ role: 'assistant', text: botAnswer.slice(0, 800) });
+          if (chatHistory.length > 10) chatHistory = chatHistory.slice(-10);
+        }
         if (res.draftProposal) addDraftCard(res.draftProposal);
       } catch (err) {
         addBubble('assistant', err?.message || 'تعذّر إرسال السؤال حالياً.');
@@ -371,8 +380,25 @@ registerPage('ai-assistant', async (container) => {
     } },
   }, inputEl, voiceBtn, attachBtn, fileInput, sendBtn);
 
+  const newChatBtn = h('button.qd-btn', {
+    type: 'button',
+    title: 'مسح المحادثة الحالية وبدء موضوع جديد نظيف',
+    on: { click: () => {
+      chatHistory = [];
+      messagesEl.replaceChildren();
+      pendingImage = null;
+      fileInput.value = '';
+      imagePillWrap.style.display = 'none';
+      helperNoteEl.textContent = 'بدأت محادثة جديدة — تم تصفير السياق السابق.';
+      inputEl.focus();
+    } },
+  }, '+ محادثة جديدة');
+
   mount(container, h('div.qd-card.qd-ai-card.qd-ai-card--wide', {},
-    h('h1.qd-ai-heading', {}, 'المساعد'),
+    h('div.qd-ai-head-row', {},
+      h('h1.qd-ai-heading', {}, 'المساعد'),
+      newChatBtn,
+    ),
     h('p.qd-muted.qd-ai-subtitle', {}, 'يساعدك في قراءة بيانات متجرك، قراءة صور الفواتير، وتحضير المسودات لتراجعها وتؤكدها بنفسك — ولا يرحّل أي عملية تلقائياً.'),
     statusEl,
     messagesEl,
@@ -420,6 +446,13 @@ registerPage('ai-settings', async (container) => {
     h('option', { value: 'paid' }, 'مدفوع'),
   );
   const modelIn = h('input.qd-input', { type: 'text', placeholder: 'اسم النموذج' });
+  const modelPickSel = h('select.qd-input.qd-ai-hidden', {});
+  modelPickSel.addEventListener('change', () => {
+    if (modelPickSel.value) {
+      modelIn.value = modelPickSel.value;
+      modelIn.dataset.touched = '1';
+    }
+  });
   const baseUrlIn = h('input.qd-input', { type: 'url', placeholder: 'أدخل رابط الخادم هنا' });
   const baseUrlWrap = h('label.qd-ai-field.qd-ai-hidden', {}, h('span', {}, 'رابط الخادم المتوافق'), baseUrlIn);
   const keyIn = h('input.qd-input', { type: 'password', autocomplete: 'new-password', placeholder: 'الصق مفتاح الربط هنا (يُشفَّر ولا يُعرض مجدداً)' });
@@ -436,6 +469,13 @@ registerPage('ai-settings', async (container) => {
     h('option', { value: 'paid' }, 'مدفوع'),
   );
   const fbModelIn = h('input.qd-input', { type: 'text', placeholder: 'اسم النموذج الاحتياطي' });
+  const fbModelPickSel = h('select.qd-input.qd-ai-hidden', {});
+  fbModelPickSel.addEventListener('change', () => {
+    if (fbModelPickSel.value) {
+      fbModelIn.value = fbModelPickSel.value;
+      fbModelIn.dataset.touched = '1';
+    }
+  });
   const fbBaseUrlIn = h('input.qd-input', { type: 'url', placeholder: 'أدخل رابط الخادم الاحتياطي هنا' });
   const fbBaseUrlWrap = h('label.qd-ai-field.qd-ai-hidden', {}, h('span', {}, 'رابط الخادم الاحتياطي'), fbBaseUrlIn);
   const fbKeyIn = h('input.qd-input', { type: 'password', autocomplete: 'new-password', placeholder: 'الصق مفتاح المزوّد الاحتياطي (يُشفَّر ولا يُعرض مجدداً)' });
@@ -490,11 +530,61 @@ registerPage('ai-settings', async (container) => {
     } },
   }, 'مسح المفتاح الاحتياطي');
 
+  async function loadAvailableModels({ target, provEl, urlEl, keyEl, inputEl: mIn, selectEl, btnEl }) {
+    btnEl.disabled = true;
+    feedbackEl.textContent = 'جارٍ جلب النماذج المتاحة من المزوّد...';
+    try {
+      const res = (await post(`/api/v2/companies/${companyId}/ai/models`, {
+        provider: provEl.value,
+        base_url: urlEl.value.trim(),
+        api_key: keyEl.value.trim(),
+        target,
+      })).body;
+      const list = Array.isArray(res?.models) ? res.models : [];
+      if (!list.length) {
+        selectEl.classList.add('qd-ai-hidden');
+        feedbackEl.textContent = 'لم يُعثر على نماذج متاحة من هذا المزوّد.';
+        return;
+      }
+      selectEl.replaceChildren(
+        h('option', { value: '' }, `— اختر من ${list.length} نموذج متاح —`),
+        ...list.map((m) => h('option', { value: m.id }, m.label || m.id)),
+      );
+      if (list.some((m) => m.id === mIn.value.trim())) selectEl.value = mIn.value.trim();
+      selectEl.classList.remove('qd-ai-hidden');
+      feedbackEl.textContent = `تم جلب ${list.length} نموذجاً متاحاً من حسابك — اختر النموذج من القائمة المنسدلة.`;
+    } catch (err) {
+      feedbackEl.textContent = err?.message || 'تعذّر جلب قائمة النماذج من المزوّد.';
+    } finally {
+      btnEl.disabled = false;
+    }
+  }
+
+  const fetchModelsBtn = h('button.qd-btn', {
+    type: 'button',
+    on: { click: () => loadAvailableModels({
+      target: 'primary', provEl: providerSel, urlEl: baseUrlIn, keyEl: keyIn,
+      inputEl: modelIn, selectEl: modelPickSel, btnEl: fetchModelsBtn,
+    }) },
+  }, 'جلب النماذج المتاحة');
+
+  const fbFetchModelsBtn = h('button.qd-btn', {
+    type: 'button',
+    on: { click: () => loadAvailableModels({
+      target: 'fallback', provEl: fbProviderSel, urlEl: fbBaseUrlIn, keyEl: fbKeyIn,
+      inputEl: fbModelIn, selectEl: fbModelPickSel, btnEl: fbFetchModelsBtn,
+    }) },
+  }, 'جلب النماذج المتاحة');
+
   const fallbackPanel = h('div.qd-ai-fallback-panel.qd-ai-hidden', {},
     h('strong', {}, 'إعدادات المزوّد الاحتياطي'),
     h('label.qd-ai-field', {}, h('span', {}, 'المزوّد الاحتياطي'), fbProviderSel),
     h('label.qd-ai-field', {}, h('span', {}, 'نوع الباقة الاحتياطية'), fbTierSel),
-    h('label.qd-ai-field', {}, h('span', {}, 'النموذج الاحتياطي'), fbModelIn),
+    h('label.qd-ai-field', {},
+      h('span', {}, 'النموذج الاحتياطي'),
+      h('div.qd-ai-model-row', {}, fbModelIn, fbFetchModelsBtn),
+      fbModelPickSel,
+    ),
     fbBaseUrlWrap,
     h('label.qd-ai-field', {}, h('span', {}, 'مفتاح الربط الاحتياطي'), fbKeyIn, fbKeyStateEl),
     h('div.qd-ai-btn-row', {}, fbTestBtn, fbClearBtn),
@@ -512,11 +602,13 @@ registerPage('ai-settings', async (container) => {
   }
   providerSel.addEventListener('change', () => {
     delete modelIn.dataset.touched;
+    modelPickSel.classList.add('qd-ai-hidden');
     syncProviderUi();
   });
   modelIn.addEventListener('input', () => { modelIn.dataset.touched = '1'; });
   fbProviderSel.addEventListener('change', () => {
     delete fbModelIn.dataset.touched;
+    fbModelPickSel.classList.add('qd-ai-hidden');
     syncProviderUi();
   });
   fbModelIn.addEventListener('input', () => { fbModelIn.dataset.touched = '1'; });
@@ -615,7 +707,11 @@ registerPage('ai-settings', async (container) => {
   },
     h('label.qd-ai-field', {}, h('span', {}, 'المزوّد الأساسي'), providerSel),
     h('label.qd-ai-field', {}, h('span', {}, 'نوع الباقة'), tierSel),
-    h('label.qd-ai-field', {}, h('span', {}, 'النموذج'), modelIn),
+    h('label.qd-ai-field', {},
+      h('span', {}, 'النموذج'),
+      h('div.qd-ai-model-row', {}, modelIn, fetchModelsBtn),
+      modelPickSel,
+    ),
     baseUrlWrap,
     h('label.qd-ai-field', {},
       h('span', {}, 'مفتاح الربط'),
