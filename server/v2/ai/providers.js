@@ -65,6 +65,34 @@ export function validateImageAttachment(image) {
   return { mimeType, data: raw, bytes: approxBytes };
 }
 
+function sanitizeProviderDetail(raw) {
+  return String(raw || '')
+    .replace(/\b(AIza[0-9A-Za-z_-]{10,}|sk-[0-9A-Za-z_-]{10,}|gsk_[0-9A-Za-z_-]{10,})\b/g, '[REDACTED]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180);
+}
+
+function extractProviderError(json) {
+  const raw = json?.error?.message
+    || (typeof json?.error === 'string' ? json.error : '')
+    || json?.message
+    || (typeof json?.raw === 'string' ? json.raw : '');
+  return sanitizeProviderDetail(raw);
+}
+
+function classifyHttpError(status, json, detail) {
+  if (status === 401 || status === 403) return 'AI_AUTH_FAILED';
+  if (status === 400) {
+    const detailsText = Array.isArray(json?.error?.details) ? JSON.stringify(json.error.details) : '';
+    if (/API[_ ]?KEY/i.test(detail) || detailsText.includes('API_KEY_INVALID')) return 'AI_AUTH_FAILED';
+  }
+  if (status === 402) return 'AI_BILLING_REQUIRED';
+  if (status === 404) return 'AI_MODEL_NOT_FOUND';
+  if (status === 429) return 'AI_RATE_LIMIT';
+  return 'AI_PROVIDER_ERROR';
+}
+
 async function fetchJson(url, init, fetchImpl = globalThis.fetch, externalSignal = null) {
   const ctrl = new AbortController();
   const onAbort = () => ctrl.abort();
@@ -84,9 +112,11 @@ async function fetchJson(url, init, fetchImpl = globalThis.fetch, externalSignal
     let json = {};
     try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text.slice(0, 200) }; }
     if (!res.ok) {
+      const detail = extractProviderError(json);
       const err = new Error(`PROVIDER_HTTP_${res.status}`);
-      err.code = res.status === 401 || res.status === 403 ? 'AI_AUTH_FAILED' : res.status === 429 ? 'AI_RATE_LIMIT' : 'AI_PROVIDER_ERROR';
+      err.code = classifyHttpError(res.status, json, detail);
       err.status = res.status;
+      if (detail) err.detail = detail;
       throw err;
     }
     return json;
@@ -94,6 +124,13 @@ async function fetchJson(url, init, fetchImpl = globalThis.fetch, externalSignal
     if (e.name === 'AbortError') {
       const err = new Error('AI_TIMEOUT');
       err.code = 'AI_TIMEOUT';
+      throw err;
+    }
+    if (!e?.code) {
+      const err = new Error('AI_NETWORK_ERROR');
+      err.code = 'AI_NETWORK_ERROR';
+      const detail = sanitizeProviderDetail(e?.cause?.message || e?.message || '');
+      if (detail) err.detail = detail;
       throw err;
     }
     throw e;
@@ -170,6 +207,28 @@ export function validateBaseUrl(raw) {
   return u.origin + u.pathname.replace(/\/+$/, '');
 }
 
+async function resolveViaDenoDns(host) {
+  const resolveDns = globalThis.Deno?.resolveDns;
+  if (typeof resolveDns !== 'function') return { unsupported: true, records: [] };
+  const [aRes, aaaaRes] = await Promise.allSettled([
+    resolveDns(host, 'A'),
+    resolveDns(host, 'AAAA'),
+  ]);
+  const records = [];
+  if (aRes.status === 'fulfilled' && Array.isArray(aRes.value)) {
+    for (const ip of aRes.value) records.push({ address: String(ip), family: 4 });
+  }
+  if (aaaaRes.status === 'fulfilled' && Array.isArray(aaaaRes.value)) {
+    for (const ip of aaaaRes.value) records.push({ address: String(ip), family: 6 });
+  }
+  if (records.length) return { unsupported: false, records };
+  const errName = (aRes.status === 'rejected' && aRes.reason?.name) || (aaaaRes.status === 'rejected' && aaaaRes.reason?.name) || '';
+  if (errName === 'NotCapable' || errName === 'PermissionDenied' || errName === 'NotSupported') {
+    return { unsupported: true, records: [] };
+  }
+  return { unsupported: false, records: [] };
+}
+
 export async function resolveSafeBaseUrl(raw, lookupImpl = dns.lookup) {
   const clean = validateBaseUrl(raw);
   const u = new URL(clean);
@@ -184,7 +243,20 @@ export async function resolveSafeBaseUrl(raw, lookupImpl = dns.lookup) {
   try {
     records = await lookupImpl(host, { all: true, verbatim: true });
   } catch {
-    const err = new Error('AI_BASE_URL_DNS_FAILED'); err.code = 'AI_BASE_URL_DNS_FAILED'; throw err;
+    // في بيئة Supabase Edge (Deno) قد يتعذّر node:dns/promises.lookup؛ نلجأ إلى Deno.resolveDns مع الحفاظ الكامل على حظر SSRF
+    if (lookupImpl === dns.lookup && typeof globalThis.Deno !== 'undefined') {
+      const denoRes = await resolveViaDenoDns(host);
+      if (denoRes.records.length) {
+        records = denoRes.records;
+      } else if (denoRes.unsupported && u.protocol === 'https:') {
+        // تم مسبقاً فحص validateBaseUrl (حظر جميع IP الخاصة وlocalhost و.internal و.local وmetadata) وredirect:manual
+        return { url: clean, pinnedAddress: null };
+      } else {
+        const err = new Error('AI_BASE_URL_DNS_FAILED'); err.code = 'AI_BASE_URL_DNS_FAILED'; throw err;
+      }
+    } else {
+      const err = new Error('AI_BASE_URL_DNS_FAILED'); err.code = 'AI_BASE_URL_DNS_FAILED'; throw err;
+    }
   }
   if (!Array.isArray(records) || !records.length) {
     const err = new Error('AI_BASE_URL_DNS_FAILED'); err.code = 'AI_BASE_URL_DNS_FAILED'; throw err;
@@ -198,18 +270,26 @@ export async function resolveSafeBaseUrl(raw, lookupImpl = dns.lookup) {
 }
 
 export async function callProvider({ provider, model, baseUrl, apiKey, system, userMessage, image = null, maxTokens = 600, fetchImpl = globalThis.fetch, lookupImpl = dns.lookup, signal = null }) {
-  const m = model || DEFAULT_MODELS[provider] || DEFAULT_MODELS.gemini;
+  const m = String(model || DEFAULT_MODELS[provider] || DEFAULT_MODELS.gemini).trim();
+  const key = String(apiKey || '').trim();
   const img = image ? validateImageAttachment(image) : null;
 
+  if ((provider === 'gemini' || provider === 'openai' || provider === 'anthropic') && !key) {
+    const err = new Error('AI_KEY_REQUIRED');
+    err.code = 'AI_KEY_REQUIRED';
+    throw err;
+  }
+
   if (provider === 'gemini') {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`;
+    const geminiModel = m.replace(/^models\//i, '');
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent`;
     const parts = [{ text: userMessage }];
     if (img) parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
     const data = await fetchJson(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-goog-api-key': String(apiKey || ''),
+        'x-goog-api-key': key,
       },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
@@ -235,15 +315,16 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
       err.code = 'AI_BASE_URL_REQUIRED';
       throw err;
     }
+    const endpointRoot = root.replace(/\/chat\/completions$/i, '');
     const headers = { 'Content-Type': 'application/json' };
-    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+    if (key) headers.Authorization = `Bearer ${key}`;
     const userContent = img
       ? [
         { type: 'text', text: userMessage },
         { type: 'image_url', image_url: { url: `data:${img.mimeType};base64,${img.data}` } },
       ]
       : userMessage;
-    const data = await fetchJson(`${root}/chat/completions`, {
+    const data = await fetchJson(`${endpointRoot}/chat/completions`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -276,7 +357,7 @@ export async function callProvider({ provider, model, baseUrl, apiKey, system, u
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-api-key': String(apiKey || ''),
+        'x-api-key': key,
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
@@ -309,7 +390,7 @@ export async function testProviderConnection({ provider, model, baseUrl, apiKey,
     apiKey,
     system: 'أجب بكلمة واحدة فقط: متصل',
     userMessage: 'اختبار الاتصال',
-    maxTokens: 16,
+    maxTokens: 64,
     fetchImpl,
     lookupImpl,
     signal,

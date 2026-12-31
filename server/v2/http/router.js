@@ -329,15 +329,28 @@ export const ROUTES = [
       return { body: r };
     } catch (e) {
       const code = e?.code || 'AI_PROVIDER_ERROR';
+      x.log?.({ level: 'warn', event: 'ai_test_failed', provider: b.provider, model: b.model, code, status: e?.status || null });
       const msgs = {
+        AI_KEY_REQUIRED: 'أدخل مفتاح الربط أولاً قبل اختبار الاتصال.',
         AI_AUTH_FAILED: 'تعذّر التحقق من المفتاح — تأكد أنه صحيح ومفعّل عند المزوّد.',
+        AI_MODEL_NOT_FOUND: 'النموذج أو رابط المزوّد غير موجود (404) — تأكد من اسم النموذج ورابط الخادم.',
+        AI_BILLING_REQUIRED: 'حساب المزوّد يحتاج رصيداً أو تفعيل الفوترة (402).',
         AI_RATE_LIMIT: 'تم بلوغ حد الطلبات المؤقت عند المزوّد. حاول بعد قليل.',
         AI_TIMEOUT: 'انتهت مهلة الاتصال بالمزوّد. حاول مجدداً.',
         AI_BASE_URL_BLOCKED: 'رابط الخادم غير مسموح به لأسباب أمنية.',
         AI_BASE_URL_INVALID: 'رابط الخادم غير صحيح.',
         AI_BASE_URL_REQUIRED: 'أدخل رابط الخادم المتوافق أولاً.',
+        AI_BASE_URL_DNS_FAILED: 'تعذّر الوصول إلى نطاق الخادم (DNS) — تأكد من صحة الرابط.',
+        AI_NETWORK_ERROR: 'تعذّر الوصول إلى خادم المزوّد عبر الشبكة — تأكد من الرابط وحاول مجدداً.',
       };
-      return { status: 422, body: { ok: false, error: code, message: msgs[code] || 'تعذّر الاتصال بالمزوّد.' } };
+      const baseMsg = msgs[code] || 'تعذّر الاتصال بالمزوّد.';
+      const statusPart = e?.status ? `HTTP ${e.status}` : '';
+      const detailPart = e?.detail ? String(e.detail).slice(0, 140) : '';
+      const showDetail = code === 'AI_PROVIDER_ERROR' || code === 'AI_MODEL_NOT_FOUND' || code === 'AI_AUTH_FAILED' || code === 'AI_BILLING_REQUIRED' || code === 'AI_NETWORK_ERROR';
+      const suffix = showDetail && (statusPart || detailPart)
+        ? ` (${[statusPart, detailPart].filter(Boolean).join(': ')})`
+        : '';
+      return { status: 422, body: { ok: false, error: code, message: `${baseMsg}${suffix}` } };
     }
   }],
   ...Object.entries(COMPANY_READS).map(([path, r]) => ['GET', path, 'session', null, companyRead(r)]),

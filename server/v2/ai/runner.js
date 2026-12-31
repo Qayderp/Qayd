@@ -11,7 +11,7 @@ import { callProvider, providerSupportsImages, validateImageAttachment } from '.
 import { describeToolsForPrompt, runReadOnlyTool } from './tools.js';
 
 const DRAFT_REQUEST_RE = /(مسودة|مسوده|فاتور|قيد|سند|مصروف|أمر\s*شراء|امر\s*شراء|أضف|اضف|ضيف|سجّل|سجل|أنشئ|انشئ|مورد|زبون|صنف|حساب\s*فرعي|حساب\s*جديد|جهز|حضّر|حضر|ديرلي)/i;
-const FAILOVER_CODES = new Set(['AI_RATE_LIMIT', 'AI_TIMEOUT', 'AI_PROVIDER_ERROR']);
+const FAILOVER_CODES = new Set(['AI_RATE_LIMIT', 'AI_TIMEOUT', 'AI_PROVIDER_ERROR', 'AI_NETWORK_ERROR']);
 
 function parseRouterJson(text) {
   const s = String(text || '').trim();
@@ -498,11 +498,15 @@ export async function askAssistant({
       ok: false,
       status: 'error',
       error: code,
-      answer: code === 'AI_AUTH_FAILED'
+      answer: code === 'AI_AUTH_FAILED' || code === 'AI_KEY_REQUIRED'
         ? 'تعذّر الاتصال بمزوّد الذكاء الاصطناعي — تأكد من صحة المفتاح في «إعدادات المساعد».'
-        : code === 'AI_RATE_LIMIT'
-          ? 'تم بلوغ حد الطلبات المؤقت عند المزوّد. حاول بعد قليل.'
-          : 'تعذّر الحصول على إجابة حالياً. حاول مرة أخرى.',
+        : code === 'AI_MODEL_NOT_FOUND'
+          ? 'النموذج المحدد غير موجود عند المزوّد — راجع اسم النموذج في «إعدادات المساعد».'
+          : code === 'AI_BILLING_REQUIRED'
+            ? 'حساب المزوّد يحتاج رصيداً أو تفعيل الفوترة — راجع حسابك لدى المزوّد.'
+            : code === 'AI_RATE_LIMIT'
+              ? 'تم بلوغ حد الطلبات المؤقت عند المزوّد. حاول بعد قليل.'
+              : 'تعذّر الحصول على إجابة حالياً. حاول مرة أخرى.',
       toolsUsed,
       promptVersion: PROMPT_VERSION,
     };
