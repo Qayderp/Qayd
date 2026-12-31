@@ -167,8 +167,15 @@ export function createFetchAdapter({ pool, config, worker = null, log = () => {}
         }
         res.writableEnded = true;
         const body = request.method === 'HEAD' || statusCode === 204 || statusCode === 304 ? null : Buffer.concat(chunks);
-        if (service?.background?.size > 0 && typeof globalThis.EdgeRuntime?.waitUntil === 'function') {
-          globalThis.EdgeRuntime.waitUntil(Promise.allSettled([...service.background]));
+        const hasBg = service?.background?.size > 0;
+        const shouldDeliverMail = Boolean(worker) && request.method === 'POST' && statusCode < 400;
+        if ((hasBg || shouldDeliverMail) && typeof globalThis.EdgeRuntime?.waitUntil === 'function') {
+          const bg = hasBg ? Promise.allSettled([...service.background]) : Promise.resolve();
+          globalThis.EdgeRuntime.waitUntil(
+            shouldDeliverMail
+              ? bg.then(() => worker.deliverOnce()).catch(() => {})
+              : bg,
+          );
         }
         resolve(new Response(body, { status: statusCode, headers: outHeaders }));
       };
