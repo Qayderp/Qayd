@@ -262,6 +262,7 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/registers': { permissions: ['pos.view', 'registers.manage'], scope: 'register', fn: 'app.list_registers', page: 100 },
   '/api/v2/companies/{id}/activities': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_activities', page: 100 },
   '/api/v2/companies/{id}/members': { permissions: ['members.invite', 'members.suspend'], scope: 'grant', fn: 'app.list_members', page: 100 },
+  '/api/v2/companies/{id}/invitations': { permissions: ['members.invite', 'members.suspend'], scope: 'company', fn: 'app.list_invitations', page: 100 },
   // R6-5 (P10): حالة الرمز السري لكل عضو لشاشة «الإدارة ← الرمز السري»
   '/api/v2/companies/{id}/member-pins': { permissions: ['members.suspend'], scope: 'grant', fn: 'app.list_member_pins', page: 100 },
   '/api/v2/companies/{id}/members/{member}/grants': { permissions: ['members.invite', 'members.suspend'], scope: 'grant', fn: 'app.list_member_grants', page: 50, param: 'member' },
@@ -302,6 +303,7 @@ export const COMPANY_ACTIONS = {
   '/api/v2/companies/{id}/ai/settings': { permissions: ['ai.settings.manage'], scope: 'company' },
   '/api/v2/companies/{id}/ai/test-connection': { permissions: ['ai.settings.manage'], scope: 'company' },
   '/api/v2/companies/{id}/items/{product}/image': { permissions: ['catalog.manage'], scope: 'company' },
+  '/api/v2/companies/{id}/invitations/{invitation}/link': { permissions: ['members.invite'], scope: 'company' },
 };
 
 /** يُستدعى قبل الاستماع: أي مفتاح غير مزروع، أو دالة لا يملك الخادم تنفيذها، خطأ إقلاع. */

@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { AuthService } from '../auth/service.js';
-import { decodeToken, normalizeEmail } from '../auth/tokens.js';
+import { decodeToken, encodeToken, newToken, normalizeEmail, sha256 } from '../auth/tokens.js';
 import { COMPANY_READS, readSql } from '../authz/registry.js';
 import { approvalHash, COMMANDS, commandBody, commandPath, posCart } from '../commands/registry.js';
 import { runCommand } from '../commands/run.js';
@@ -172,6 +172,14 @@ export const ROUTES = [
   ['POST', '/api/v2/auth/invitations/register', 'none', { token: F.token, displayName: F.name, password: F.anyPassword },
     async (s, x) => signedIn(await s.registerInvited({ token: x.body.token, name: x.body.displayName, password: x.body.password, label: x.label }))],
   // المساعد الذكي (AI-1 + AI-3): قراءة وشرح وتحضير مسودات + صوت + قراءة صور الفواتير
+  ['POST', '/api/v2/companies/{id}/invitations/{invitation}/link', 'session', null, async (s, x) => {
+    if (!UUID.test(x.params.invitation || '')) bad('invitation');
+    const tok = newToken();
+    const { rows } = await withCompanyContext(s.pool, { token: x.session, companyId: x.params.id }, (c) =>
+      c.query('SELECT * FROM app.issue_invitation_link_token($1, $2)', [x.params.invitation, sha256(tok)]));
+    if (!rows.length) throw new HttpError(404, 'NOT_FOUND');
+    return { body: { id: rows[0].id, email: rows[0].email, expires_at: rows[0].expires_at, path: `/invitation#${encodeToken(tok)}` } };
+  }],
   ['POST', '/api/v2/companies/{id}/items/{product}/image', 'session', {
     image: (v) => (v === null ? null : v),
   }, async (s, x) => ({

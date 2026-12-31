@@ -18,10 +18,13 @@ registerPage('centers', (container) => {
   const page = h('div.qd-page');
   mount(container, page);
 
-  async function run(type, payload, ok) {
+  async function run(type, payload, ok, customErr) {
     const r = await command(`${base}/commands/${type}`, payload, { intent: `${type}:${JSON.stringify(payload)}` });
     if (r.ok) { toast(ok, { kind: 'success' }); return true; }
-    toast(r.unknown ? 'لم تتأكد النتيجة. أعد تحميل الصفحة قبل الإعادة.' : accountingError(r.error), { kind: 'error' });
+    const msg = r.unknown
+      ? 'لم تتأكد النتيجة. أعد تحميل الصفحة قبل الإعادة.'
+      : (customErr && (r.error?.code === 'INVALID_STATE' || r.error?.status === 409) ? customErr : accountingError(r.error));
+    toast(msg, { kind: 'error' });
     return false;
   }
 
@@ -54,11 +57,14 @@ registerPage('centers', (container) => {
     for (const c of centers) { const k = c.parent_id || ''; if (!byParent.has(k)) byParent.set(k, []); byParent.get(k).push(c); }
     const rows = [];
     const walk = (parent, depth) => (byParent.get(parent) || []).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true })).forEach((c) => {
+      const hasChildren = (byParent.get(c.id) || []).length > 0;
       rows.push(h('tr', {},
         h('td', {}, h('span.qd-code', { dir: 'ltr' }, c.code)),
         h('td', {}, h('span', { class: `qd-cc-depth-${Math.min(depth, 3)}` }, c.name)),
         h('td', {}, c.status === 'active' ? h('span.qd-chip.qd-chip-success', {}, 'نشط') : h('span.qd-chip.qd-chip-danger', {}, statusLabel(c.status))),
-        h('td', {}, canManage && depth < 3 ? h('button.qd-link-btn', { type: 'button', on: { click: () => addCenter(c) } }, '+ فرعي') : null)));
+        h('td', {}, h('div.qd-inline-actions', {},
+          canManage && depth < 3 ? h('button.qd-link-btn', { type: 'button', on: { click: () => addCenter(c) } }, '+ فرعي') : null,
+          canManage && !hasChildren ? h('button.qd-link-btn.qd-text-danger', { type: 'button', on: { click: () => deleteCenter(c) } }, 'حذف') : null))));
       walk(c.id, depth + 1);
     });
     walk('', 0);
@@ -87,6 +93,34 @@ registerPage('centers', (container) => {
     const ok = await nameDialog({ title: parent ? `مركز تحت «${parent.name}»` : 'مركز تكلفة جديد', hint: 'الرقم يُعطى تلقائياً عند الحفظ.',
       label: 'اسم المركز', placeholder: 'مثلاً: فرع بنغازي',
       submit: (name) => run('cost_centers.create', { name, ...(parent ? { parent: parent.id } : {}) }, 'أُضيف المركز.') });
+    if (ok) paint();
+  }
+
+  async function deleteCenter(c) {
+    const ok = await openDialog((panel, close) => {
+      const delBtn = h('button.qd-btn-primary', {
+        type: 'button',
+        on: {
+          click: async () => {
+            delBtn.disabled = true;
+            const done = await run(
+              'cost_centers.delete',
+              { cost_center: c.id },
+              `حُذف مركز التكلفة «${c.name}».`,
+              'لا يمكن حذف مركز التكلفة لوجود قيود أو سندات أو مصروفات مرتبطة به.',
+            );
+            close(done);
+          },
+        },
+      }, 'تأكيد الحذف');
+      mount(panel, [
+        h('h2', {}, `حذف مركز التكلفة «${c.name}»؟`),
+        h('p.qd-muted', {}, 'يُسمح بحذف مراكز التكلفة التي لم تُستخدم في أي قيد يومية أو سند أو مصروف وليس لها مراكز فرعية.'),
+        h('div.qd-modal-actions', {},
+          h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(false) } }, 'إلغاء'),
+          delBtn),
+      ]);
+    });
     if (ok) paint();
   }
 

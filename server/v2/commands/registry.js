@@ -424,6 +424,7 @@ export const COMMANDS = {
   'docs.set_status': company({ doc: uuid, status: oneOf('draft', 'approved', 'converted', 'cancelled'), notes: optional(text(1, 500)) }),
   'settings.set_invoice_controls': company({ prevent_below_cost: flag, allow_negative_stock: flag, allow_line_warehouse: flag, require_payment_on_cash: flag }),
   'cost_centers.create': company({ name, parent: optional(uuid) }),
+  'cost_centers.delete': company({ cost_center: uuid }),
   'dimensions.define': company({ key: optional(key), name: text(1, 60), values: optional(list(object({ name }), 200)) }),
   'dimensions.add_value': company({ dimension: uuid, name }),
   'accounting.set_profile': company({ fiscal_start_month: optional(int(1, 12)), rounding_cap: optional(positive), tax_regime: optional(key), reason }, { needsVersion: true }),
