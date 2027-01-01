@@ -189,7 +189,7 @@ registerPage('purchase-invoices', (container) => {
         rateRef: doc.rateRef, supplierNo: doc.supplierNo, settlement: doc.settlement,
         treasury: doc.treasury, note: doc.note,
         lines: doc.lines.map((l) => ({
-          variant: l.variant, unit: l.unit, unitName: l.unitName, factor: l.factor, baseUnit: l.baseUnit,
+          variant: l.variant, unit: l.unit, units: Array.isArray(l.units) ? l.units : [], unitName: l.unitName, factor: l.factor, baseUnit: l.baseUnit,
           name: l.name, label: l.label, code: l.code, qty: Number.isFinite(l.qty) ? l.qty : null,
           bonus: l.bonus, price: Number.isFinite(l.price) ? l.price : null, disc: l.disc, tax: l.tax,
           warehouse: l.warehouse, note: l.note, tracking: l.tracking, expiry: l.expiry,
@@ -206,7 +206,9 @@ registerPage('purchase-invoices', (container) => {
     showList();
   }
   function discardLocal() {
+    const existingId = doc?.id || null;
     clearLocalDraft(localKey());
+    if (existingId) { openDoc(existingId); return; }
     doc = blankDoc();
     doc.draftRef = makeDraftRef('purchase');
     paint();
@@ -216,7 +218,7 @@ registerPage('purchase-invoices', (container) => {
     return {
       ...blankDoc(), ...d,
       rate: d.rate == null ? NaN : Number(d.rate),
-      lines: (d.lines || []).map((l) => ({ ...l, units: [], qty: l.qty == null ? NaN : Number(l.qty), price: l.price == null ? NaN : Number(l.price), lastPrice: undefined, avail: undefined })),
+      lines: (d.lines || []).map((l) => ({ ...l, units: Array.isArray(l.units) ? l.units : [], qty: l.qty == null ? NaN : Number(l.qty), price: l.price == null ? NaN : Number(l.price), lastPrice: undefined, avail: undefined })),
       draftRef: entry.draftRef, restoredLocal: true, dirty: true,
     };
   }
@@ -373,7 +375,7 @@ registerPage('purchase-invoices', (container) => {
     const st = state();
     const localBanner = doc.restoredLocal ? h('div.qd-doc-local-banner', {},
       h('span', {}, 'تم استرجاع مسودة فاتورة شراء محفوظة محلياً تلقائياً.'),
-      h('button.qd-link-btn', { type: 'button', on: { click: discardLocal } }, 'مسح والبدء من جديد')) : null;
+      h('button.qd-link-btn', { type: 'button', on: { click: discardLocal } }, doc.id ? 'تجاهل التعديلات المحلية' : 'مسح والبدء من جديد')) : null;
     const page2 = [
       h('section.qd-card.qd-inv-wb.qd-pi-wb', {},
         topBar(st.postable),

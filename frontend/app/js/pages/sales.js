@@ -178,7 +178,9 @@ registerPage('sales-invoices', (container) => {
     showList();
   }
   function discardLocal() {
+    const existingId = doc?.id || null;
     clearLocalDraft(localKey());
+    if (existingId) { openDoc(existingId); return; }
     doc = blank();
     doc.draftRef = makeDraftRef('sales');
     paint();
@@ -294,7 +296,7 @@ registerPage('sales-invoices', (container) => {
       cu ? info('متاح للزبون', money(r3(Number(cu.credit_limit || 0) - Number(cu.balance || 0)))) : null);
     const localBanner = doc.restoredLocal ? h('div.qd-doc-local-banner', {},
       h('span', {}, 'تم استرجاع مسودة محفوظة محلياً تلقائياً (لن تضيع بياناتك عند انقطاع النت أو الخروج).'),
-      h('button.qd-link-btn', { type: 'button', on: { click: discardLocal } }, 'مسح والبدء من جديد')) : null;
+      h('button.qd-link-btn', { type: 'button', on: { click: discardLocal } }, doc.id ? 'تجاهل التعديلات المحلية' : 'مسح والبدء من جديد')) : null;
     const readyText = !doc.lines.length ? h('div.qd-muted', {}, 'أضف أصنافاً من الزر داخل الجدول.')
       : (T.credit > 0 && !doc.customer) ? h('div.qd-inv-warn', {}, 'الآجل يحتاج اختيار زبون أو استيفاء المقبوض.')
         : h('div.qd-inv-ok', {}, 'جاهزة للحفظ أو الترحيل.');

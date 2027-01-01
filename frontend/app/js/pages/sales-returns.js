@@ -165,7 +165,9 @@ registerPage('sales-returns', (container) => {
     showList();
   }
   function discardLocal() {
+    const existingId = doc?.id || null;
     clearLocalDraft(localKey());
+    if (existingId) { openDoc(existingId); return; }
     doc = blank();
     doc.draftRef = makeDraftRef('return');
     paint();
@@ -278,7 +280,7 @@ registerPage('sales-returns', (container) => {
     const est = estimate();
     const localBanner = doc.restoredLocal ? h('div.qd-doc-local-banner', {},
       h('span', {}, 'تم استرجاع مسودة مرتجع محفوظة محلياً تلقائياً.'),
-      h('button.qd-link-btn', { type: 'button', on: { click: discardLocal } }, 'مسح والبدء من جديد')) : null;
+      h('button.qd-link-btn', { type: 'button', on: { click: discardLocal } }, doc.id ? 'تجاهل التعديلات المحلية' : 'مسح والبدء من جديد')) : null;
     mount(page, [
       h('section.qd-card.qd-inv-wb.qd-sr-wb', {},
         h('div.qd-pi-bar', {},
