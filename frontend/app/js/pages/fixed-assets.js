@@ -695,7 +695,7 @@ registerPage('fixed-assets', (container) => {
         h('div.qd-kpi-box', {}, h('small', {}, 'إجمالي مجمع الإهلاك'), h('strong', { dir: 'ltr' }, money(s.totalAccum))),
         h('div.qd-kpi-box', {}, h('small', {}, 'صافي القيمة الدفترية (NBV)'), h('strong', { dir: 'ltr' }, money(s.totalNbv))),
       ),
-      h('div.qd-toolbar', {},
+      h('div.qd-card.qd-rep-bar', {},
         filterChips([
           ['', 'الكل'],
           ['active', 'نشط'],
@@ -705,11 +705,11 @@ registerPage('fixed-assets', (container) => {
           statusFilter = k;
           refresh();
         }),
-        brSelect,
-        searchIn,
+        field('الفرع', brSelect),
+        field('بحث', searchIn),
       ),
       visible.length
-        ? h('div.qd-table-wrap', {},
+        ? h('div.qd-card.qd-table-wrap', {},
           h('table.qd-table', {},
             h('thead', {}, h('tr', {},
               h('th', {}, 'الرمز'),
@@ -763,17 +763,17 @@ registerPage('fixed-assets', (container) => {
     });
 
     return [
-      h('div.qd-toolbar', {},
+      h('div.qd-card.qd-rep-bar', {},
         field('تصفية بالفترة', periodIn),
         periodFilter
-          ? h('button.qd-btn-secondary', {
+          ? h('div.qd-inv-field', {}, h('span', {}, 'إجراء'), h('button.qd-btn-secondary', {
             type: 'button',
             on: { click: () => { periodFilter = ''; refresh(); } },
-          }, 'عرض كل الفترات')
+          }, 'عرض كل الفترات'))
           : null,
       ),
       runs.length
-        ? h('div.qd-table-wrap', {},
+        ? h('div.qd-card.qd-table-wrap', {},
           h('table.qd-table', {},
             h('thead', {}, h('tr', {},
               h('th', {}, 'الفترة'),
@@ -797,17 +797,15 @@ registerPage('fixed-assets', (container) => {
   }
 
   function render() {
-    const header = h('div.qd-page-head', {},
+    const header = h('div.qd-inv-head', {},
       h('div', {},
         h('h1', {}, 'الأصول الثابتة والإهلاك الشهري'),
-        h('p.qd-sub', {}, 'سجل الأصول الثابتة، تشغيل الإهلاك الشهري الآلي، والاستبعاد وفق معيار المحاسبة الدولي IAS 16.'),
+        h('p.qd-muted', {}, 'سجل الأصول الثابتة، تشغيل الإهلاك الشهري الآلي، والاستبعاد وفق معيار المحاسبة الدولي IAS 16.'),
       ),
-      h('div.qd-head-actions', {},
-        canManage ? h('button.qd-btn-primary', { type: 'button', on: { click: () => openAssetModal(null) } }, '+ إضافة أصل ثابت') : null,
-        canPost ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => openRunModal() } }, 'تشغيل الإهلاك الشهري') : null,
-        tab === 'register' ? h('button.qd-btn-secondary', { type: 'button', on: { click: exportCsv } }, 'تصدير CSV') : null,
-        tab === 'register' ? h('button.qd-btn-secondary', { type: 'button', on: { click: printAssetsA4 } }, 'طباعة A4') : null,
-      ),
+      canManage ? h('button.qd-btn-primary', { type: 'button', on: { click: () => openAssetModal(null) } }, '+ إضافة أصل ثابت') : null,
+      canPost ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => openRunModal() } }, 'تشغيل الإهلاك الشهري') : null,
+      tab === 'register' ? h('button.qd-btn-secondary', { type: 'button', on: { click: exportCsv } }, 'تصدير CSV') : null,
+      tab === 'register' ? h('button.qd-btn-secondary', { type: 'button', on: { click: printAssetsA4 } }, 'طباعة A4') : null,
     );
 
     const tabsBar = filterChips([
@@ -819,14 +817,14 @@ registerPage('fixed-assets', (container) => {
   }
 
   async function refresh() {
-    mount(page, [h('div.qd-page-head', {}, h('h1', {}, 'الأصول الثابتة والإهلاك الشهري')), skeleton(5)]);
+    mount(page, [h('div.qd-inv-head', {}, h('h1', {}, 'الأصول الثابتة والإهلاك الشهري')), skeleton(5)]);
     try {
       if (tab === 'register') await loadAssets();
       else await loadRuns();
       render();
     } catch (err) {
       mount(page, [
-        h('div.qd-page-head', {}, h('h1', {}, 'الأصول الثابتة والإهلاك الشهري')),
+        h('div.qd-inv-head', {}, h('h1', {}, 'الأصول الثابتة والإهلاك الشهري')),
         errorBox(err?.message || 'تعذر تحميل بيانات الأصول الثابتة.'),
       ]);
     }
