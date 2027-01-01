@@ -9,7 +9,8 @@ import { openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
 import { money } from '../format.js';
-import { base, loadWarehouses, loadAll, loadVariantsLite, today, qty, num } from './inventory-common.js';
+import { base, loadWarehouses, loadAll, today, qty, num } from './inventory-common.js';
+import { variantCombobox } from '../components/combobox.js';
 import { branchOptions } from './accounting-common.js';
 import { companyName, downloadCsv, printReport } from './report-common.js';
 
@@ -42,7 +43,6 @@ registerPage('bom', (container) => {
   let orders = [];
   let warehouses = [];
   let branches = [];
-  let variants = [];
 
   async function ensureLookups() {
     if (!warehouses.length) warehouses = await loadWarehouses().catch(() => []);
@@ -159,22 +159,27 @@ registerPage('bom', (container) => {
   }
 
   async function openRecipeDialog() {
-    if (!variants.length) variants = await loadVariantsLite().catch(() => []);
     const errEl = h('div');
     const nameIn = h('input', { type: 'text', placeholder: 'مثال: طقم ضيافة فاخر (قطعتان)' });
-    const finSel = h('select', {}, ...variants.map((v) => h('option', { value: v.id }, v.label)));
+    const finSel = variantCombobox({ placeholder: 'ابحث عن المنتج التام بالاسم أو SKU…' });
     const outIn = h('input', { type: 'number', step: '0.001', min: '0.001', value: '1' });
     const notesIn = h('input', { type: 'text', placeholder: 'ملاحظات اختيارية' });
 
-    const compLines = [{ variant: variants[0]?.id || '', qty: '1' }];
+    const compLines = [{ variant: '', variantLabel: '', qty: '1' }];
     const compsBox = h('div');
 
     function renderCompRows() {
       mount(compsBox, [
         ...compLines.map((line, idx) => {
-          const vs = h('select', { on: { change: (e) => { line.variant = e.target.value; } } },
-            ...variants.map((v) => h('option', { value: v.id, selected: line.variant === v.id }, v.label)),
-          );
+          const vs = variantCombobox({
+            value: line.variant,
+            initialLabel: line.variantLabel,
+            placeholder: 'ابحث عن المكوّن بالاسم أو SKU…',
+            onSelect: (id, found) => {
+              line.variant = id;
+              line.variantLabel = found ? (found.label && found.label !== found.product_name ? `${found.product_name} — ${found.label}` : (found.product_name || found.label || '')) : '';
+            },
+          });
           const qi = h('input', { type: 'number', step: '0.001', min: '0.001', value: line.qty, on: { input: (e) => { line.qty = e.target.value; } } });
           return h('div.qd-filters-row', { style: 'margin-bottom:8px;align-items:flex-end' },
             h('label.qd-field', { style: 'flex:2' }, h('span', {}, `المكوّن ${idx + 1}`), vs),
@@ -184,7 +189,7 @@ registerPage('bom', (container) => {
               : null,
           );
         }),
-        h('button.qd-btn-ghost', { type: 'button', on: { click: () => { compLines.push({ variant: variants[Math.min(compLines.length, variants.length - 1)]?.id || '', qty: '1' }); renderCompRows(); } } }, '+ إضافة مكوّن'),
+        h('button.qd-btn-ghost', { type: 'button', on: { click: () => { compLines.push({ variant: '', variantLabel: '', qty: '1' }); renderCompRows(); } } }, '+ إضافة مكوّن'),
       ]);
     }
     renderCompRows();

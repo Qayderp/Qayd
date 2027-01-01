@@ -9,7 +9,8 @@ import { openDialog, confirmDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
 import { money } from '../format.js';
-import { base, loadWarehouses, loadAll, loadVariantsLite, today, qty, num } from './inventory-common.js';
+import { base, loadWarehouses, loadAll, today, qty, num } from './inventory-common.js';
+import { variantCombobox, enhanceSelect, normAr } from '../components/combobox.js';
 import { loadParties, partyOptions } from './finance-common.js';
 import { companyName, downloadCsv, printReport, addDays } from './report-common.js';
 
@@ -48,11 +49,11 @@ registerPage('commercial-docs', (container) => {
 
   let typeFilter = '';
   let statusFilter = '';
+  let qFilter = '';
   let docs = [];
   let warehouses = [];
   let branches = [];
   let parties = [];
-  let variants = [];
 
   async function ensureLookups() {
     if (!warehouses.length) warehouses = await loadWarehouses().catch(() => []);
@@ -80,7 +81,7 @@ registerPage('commercial-docs', (container) => {
       ),
       h('div.qd-row-actions', {},
         canWrite ? h('button.qd-btn-primary', { type: 'button', on: { click: () => openCreateDialog('quotation') } }, '+ عرض سعر / مستند جديد') : null,
-        docs.length ? h('button.qd-btn-ghost', { type: 'button', on: { click: exportCsv } }, 'تصدير إكسل') : null,
+        filteredDocs().length ? h('button.qd-btn-ghost', { type: 'button', on: { click: exportCsv } }, 'تصدير إكسل') : null,
       ),
     );
   }
@@ -95,6 +96,10 @@ registerPage('commercial-docs', (container) => {
       ].map(([k, lbl]) => h(`button.qd-inv-fchip${typeFilter === k ? '.qd-on' : ''}`, {
         type: 'button', on: { click: () => { typeFilter = k; refresh(); } },
       }, lbl)),
+      h('input.qd-search-input', {
+        type: 'search', value: qFilter, placeholder: 'بحث برقم المستند أو الجهة أو الملاحظة…', autocomplete: 'off',
+        on: { input: (e) => { qFilter = e.target.value; render(); } },
+      }),
       h('select', {
         style: 'margin-inline-start:auto;max-width:160px',
         on: { change: (e) => { statusFilter = e.target.value; refresh(); } },
@@ -106,6 +111,12 @@ registerPage('commercial-docs', (container) => {
         h('option', { value: 'cancelled', selected: statusFilter === 'cancelled' }, 'ملغى'),
       ),
     );
+  }
+
+  function filteredDocs() {
+    const nq = normAr(qFilter);
+    if (!nq) return docs;
+    return docs.filter((d) => normAr(`${d.doc_no || ''} ${d.pattern_name || ''} ${d.party_name || ''} ${d.notes || ''}`).includes(nq));
   }
 
   function render() {
@@ -125,7 +136,7 @@ registerPage('commercial-docs', (container) => {
           h('th', {}, 'الحالة'),
           h('th', {}, 'إجراءات'),
         )),
-        h('tbody', {}, ...docs.map((d) => {
+        h('tbody', {}, ...filteredDocs().map((d) => {
           const [stLbl, stCls] = STATUS_CHIP[d.status] || [d.status, ''];
           const convertLabel = d.doc_type === 'purchase_requisition' ? 'تحويل لأمر شراء' : 'تحويل لفاتورة';
           return h('tr', {},
@@ -212,7 +223,6 @@ registerPage('commercial-docs', (container) => {
   }
 
   async function openCreateDialog(defaultType) {
-    if (!variants.length) variants = await loadVariantsLite().catch(() => []);
     const errEl = h('div');
     const typeSel = h('select', {},
       h('option', { value: 'quotation', selected: defaultType === 'quotation' }, 'عرض سعر'),
@@ -222,35 +232,36 @@ registerPage('commercial-docs', (container) => {
     const patIn = h('input', { type: 'text', value: 'عرض سعر تجاري', placeholder: 'اسم النمط' });
     const brSel = h('select', {}, ...branches.map((b) => h('option', { value: b.id }, b.name)));
     const whSel = h('select', {}, h('option', { value: '' }, 'بدون مخزن محدد'), ...warehouses.map((w) => h('option', { value: w.id }, w.name)));
-    const partySel = h('select', {}, h('option', { value: '' }, 'بدون جهة محددة'), ...partyOptions(parties));
+    const partySel = h('select', { 'aria-label': 'الزبون / المورّد' }, h('option', { value: '' }, 'بدون جهة محددة'), ...partyOptions(parties));
+    const partyCtrl = enhanceSelect(partySel, { placeholder: 'ابحث عن الزبون أو المورّد…', minOptions: 0 });
     const dateIn = h('input', { type: 'date', value: today() });
     const validIn = h('input', { type: 'date', value: addDays(today(), 14) });
     const discIn = h('input', { type: 'number', step: '0.001', min: '0', value: '0' });
     const notesIn = h('input', { type: 'text', placeholder: 'شروط الدفع والتسليم أو ملاحظات' });
 
-    const lines = [{ variant: '', description: '', qty: '1', price: '0' }];
+    const lines = [{ variant: '', variantLabel: '', description: '', qty: '1', price: '0' }];
     const linesBox = h('div');
 
     function renderLines() {
       mount(linesBox, [
         ...lines.map((l, idx) => h('div.qd-filters-row', { style: 'margin-bottom:8px;align-items:flex-end' },
           h('label.qd-field', { style: 'flex:2' }, h('span', {}, `صنف من القائمة ${idx + 1}`),
-            h('select', {
-              on: {
-                change: (e) => {
-                  l.variant = e.target.value;
-                  const found = variants.find((v) => v.id === l.variant);
-                  if (found) {
-                    if (!l.description) l.description = found.label;
-                    if (!Number(l.price) && found.price > 0) l.price = String(found.price);
-                    renderLines();
-                  }
-                },
+            variantCombobox({
+              value: l.variant,
+              initialLabel: l.variantLabel,
+              allowEmpty: true,
+              emptyLabel: '— بند حر / اختياري —',
+              placeholder: 'ابحث عن صنف أو SKU…',
+              onSelect: (id, found) => {
+                l.variant = id;
+                l.variantLabel = found ? (found.label && found.label !== found.product_name ? `${found.product_name} — ${found.label}` : (found.product_name || found.label || '')) : '';
+                if (found) {
+                  if (!l.description) l.description = l.variantLabel;
+                  if (!Number(l.price) && Number(found.price) > 0) l.price = String(found.price);
+                  renderLines();
+                }
               },
-            },
-              h('option', { value: '' }, '— بند حر / اختياري —'),
-              ...variants.map((v) => h('option', { value: v.id, selected: l.variant === v.id }, v.label)),
-            )),
+            })),
           h('label.qd-field', { style: 'flex:2' }, h('span', {}, 'الوصف'),
             h('input', { type: 'text', value: l.description, placeholder: 'وصف الصنف أو الخدمة', on: { input: (e) => { l.description = e.target.value; } } })),
           h('label.qd-field', { style: 'flex:1' }, h('span', {}, 'الكمية'),
@@ -261,7 +272,7 @@ registerPage('commercial-docs', (container) => {
             ? h('button.qd-btn-ghost', { type: 'button', on: { click: () => { lines.splice(idx, 1); renderLines(); } } }, 'حذف')
             : null,
         )),
-        h('button.qd-btn-ghost', { type: 'button', on: { click: () => { lines.push({ variant: '', description: '', qty: '1', price: '0' }); renderLines(); } } }, '+ إضافة بند'),
+        h('button.qd-btn-ghost', { type: 'button', on: { click: () => { lines.push({ variant: '', variantLabel: '', description: '', qty: '1', price: '0' }); renderLines(); } } }, '+ إضافة بند'),
       ]);
     }
     renderLines();
@@ -279,7 +290,7 @@ registerPage('commercial-docs', (container) => {
           h('label.qd-field', {}, h('span', {}, 'المخزن'), whSel),
         ),
         h('div.qd-filters-row', {},
-          h('label.qd-field', {}, h('span', {}, 'الزبون / المورّد'), partySel),
+          h('label.qd-field', {}, h('span', {}, 'الزبون / المورّد'), partyCtrl),
           h('label.qd-field', {}, h('span', {}, 'الخصم'), discIn),
         ),
         h('div.qd-filters-row', {},

@@ -8,6 +8,7 @@ import { list } from '../api.js';
 import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
 import { renderTable } from '../components/table.js';
+import { enhanceSelect } from '../components/combobox.js';
 import { confirmDialog, openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
@@ -239,9 +240,9 @@ registerPage('vouchers', (container) => {
       field('التاريخ', h('input', { type: 'date', value: doc.date, disabled: r, 'aria-label': 'التاريخ', on: { input: (e) => { doc.date = e.target.value; touch(); } } })),
       field('رقم السند', h('input', { value: 'يُعطى عند الترحيل', disabled: true })),
       isAccount(doc.kind)
-        ? field('الحساب *', h('select.qd-je-acc', { disabled: r, 'aria-label': 'الحساب', on: { change: (e) => { doc.account = e.target.value; touch(); } } }, ...accountOptions(lk.accounts, doc.account)))
-        : field('الطرف *', h('select', { disabled: r, 'aria-label': 'الطرف', on: { change: async (e) => { doc.party = e.target.value; doc.alloc = {}; touch(); await loadItems(); paint(); } } },
-          ...partyOptions(lk.parties, doc.party))),
+        ? field('الحساب *', enhanceSelect(h('select.qd-je-acc', { disabled: r, 'aria-label': 'الحساب', on: { change: (e) => { doc.account = e.target.value; touch(); } } }, ...accountOptions(lk.accounts, doc.account)), { placeholder: 'ابحث باسم الحساب أو رقمه…', minOptions: 6 }))
+        : field('الطرف *', enhanceSelect(h('select', { disabled: r, 'aria-label': 'الطرف', on: { change: async (e) => { doc.party = e.target.value; doc.alloc = {}; touch(); await loadItems(); paint(); } } },
+          ...partyOptions(lk.parties, doc.party)), { placeholder: 'ابحث باسم الطرف…', minOptions: 6 })),
       isOut(doc.kind) && !isAccount(doc.kind)
         ? field('السبب', h('input', { value: doc.reason, maxlength: 300, disabled: r, 'aria-label': 'السبب', on: { input: (e) => { doc.reason = e.target.value; touch(); } } }))
         : isAccount(doc.kind) ? field('البيان *', h('input', { value: doc.description, maxlength: 300, disabled: r, 'aria-label': 'البيان', on: { input: (e) => { doc.description = e.target.value; touch(); } } })) : null);

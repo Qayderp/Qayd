@@ -5,6 +5,8 @@ import { list, command } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
 import { renderTable } from '../components/table.js';
+import { searchInput } from '../components/search.js';
+import { normAr } from '../components/combobox.js';
 import { openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
@@ -22,9 +24,16 @@ registerPage('suppliers', (container) => {
 
   function showList() {
     const box = h('div');
+    let q = '';
+    const search = searchInput({
+      placeholder: 'بحث باسم المورد أو رمزه…',
+      delay: 180,
+      onQuery: (val) => { q = normAr(val); table.reload(); },
+    });
     mount(page, [
       h('div.qd-inv-head', {}, h('h1', {}, 'الموردون'),
         canManage ? h('button.qd-btn-primary.qd-pi-headadd', { type: 'button', on: { click: addSupplier } }, '+ مورد') : null),
+      h('div.qd-fin-search', {}, search),
       box,
       canManage ? h('button.qd-btn-primary.qd-coa-fab', { type: 'button', on: { click: addSupplier } }, '+ مورد') : null,
     ]);
@@ -34,9 +43,14 @@ registerPage('suppliers', (container) => {
         { key: 'name', label: 'المورد', render: (o) => h('div.qd-inv-name', {}, o.name) },
         { key: 'kind', label: 'النوع', render: (o) => (o.kind === 'organization' ? 'شركة' : 'شخص') },
       ],
-      fetchPage: (after) => list(`${base()}/parties?role=supplier`, { after }),
-      emptyTitle: 'لا موردين بعد',
-      emptyMessage: canManage ? 'أضف أول مورد بـ«+ مورد».' : undefined,
+      fetchPage: async (after) => {
+        const res = await list(`${base()}/parties?role=supplier`, { after });
+        if (!q) return res;
+        const items = (res.items || []).filter((o) => normAr(`${o.name || ''} ${o.code || ''}`).includes(q));
+        return { ...res, items };
+      },
+      emptyTitle: 'لا موردين مطابقين',
+      emptyMessage: canManage ? 'أضف أول مورد بـ«+ مورد» أو عدّل البحث.' : undefined,
     });
     box.addEventListener('click', (e) => {
       const tr = e.target.closest('tbody tr');

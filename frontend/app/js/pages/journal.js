@@ -9,6 +9,8 @@ import { list, command } from '../api.js';
 import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
 import { renderTable } from '../components/table.js';
+import { searchInput } from '../components/search.js';
+import { enhanceSelect, normAr } from '../components/combobox.js';
 import { confirmDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
@@ -30,7 +32,7 @@ registerPage('journal', (container) => {
   const canRead = hasAny(['accounting.rules.manage', 'reports.finance']);
   const page = h('div.qd-page');
   let filter = canPost ? 'drafts' : 'all';
-  const dateFilter = { from: '', to: '' };
+  const dateFilter = { from: '', to: '', q: '' };
   let doc = null;
   let lookups = null; // { accounts, byId, rules, dims, centers } تُجلب عند كل فتح
   let busy = false;
@@ -66,6 +68,7 @@ registerPage('journal', (container) => {
           canPost ? h('button.qd-btn-primary', { type: 'button', on: { click: () => openDraft(null) } }, '+ قيد يدوي') : null)),
       filterChips(chips, filter, (k) => { filter = k; showList(); }),
       !(filter === 'drafts' || filter === 'submitted') ? h('div.qd-fin-search', {},
+        searchInput({ placeholder: 'بحث برقم القيد أو البيان…', delay: 180, onQuery: (val) => { dateFilter.q = normAr(val); table.reload(); } }),
         h('label.qd-fin-date', {}, h('span.qd-muted', {}, 'من'), h('input', { type: 'date', value: dateFilter.from, 'aria-label': 'من تاريخ', on: { change: (e) => { dateFilter.from = e.target.value; showList(); } } })),
         h('label.qd-fin-date', {}, h('span.qd-muted', {}, 'إلى'), h('input', { type: 'date', value: dateFilter.to, 'aria-label': 'إلى تاريخ', on: { change: (e) => { dateFilter.to = e.target.value; showList(); } } })),
         h('button.qd-btn-secondary', { type: 'button', on: { click: () => { const t = today(); dateFilter.from = t; dateFilter.to = t; showList(); } } }, 'اليوم'),
@@ -96,13 +99,16 @@ registerPage('journal', (container) => {
         { key: 'branch_id', label: 'الفرع', render: (e) => branchName(e.branch_id) },
         { key: 'total', label: 'المبلغ', render: (e) => money(e.total) },
       ],
-      fetchPage: (after) => {
+      fetchPage: async (after) => {
         const p = new URLSearchParams();
         if (filter !== 'all') p.set('kind', filter);
         if (dateFilter.from) p.set('from', dateFilter.from);
         if (dateFilter.to) p.set('to', dateFilter.to);
         const qs = p.toString();
-        return list(`${base()}/journal-book${qs ? `?${qs}` : ''}`, { after });
+        const res = await list(`${base()}/journal-book${qs ? `?${qs}` : ''}`, { after });
+        if (!dateFilter.q) return res;
+        const items = (res.items || []).filter((e) => normAr(`${e.number || ''} ${e.description || ''} ${e.source_type || ''} ${e.kind || ''}`).includes(dateFilter.q));
+        return { ...res, items };
       },
       emptyTitle: 'لا قيود هنا',
     });
@@ -229,8 +235,9 @@ registerPage('journal', (container) => {
           e.target.classList.toggle('qd-invalid', Boolean(e.target.value.trim()) && !amountText(e.target.value));
           touch();
         } }, 'data-side': side });
-      const accSelect = h('select.qd-je-acc', { disabled: ro, 'aria-label': `حساب السطر ${i + 1}`, on: { change: (e) => { l.account = e.target.value; l.dimensions = {}; touch(); paint(); } } },
+      const accRaw = h('select.qd-je-acc', { disabled: ro, 'aria-label': `حساب السطر ${i + 1}`, on: { change: (e) => { l.account = e.target.value; l.dimensions = {}; touch(); paint(); } } },
         ...accountOptions(lookups.accounts, l.account));
+      const accSelect = ro ? accRaw : enhanceSelect(accRaw, { placeholder: 'ابحث باسم الحساب أو رقمه…', minOptions: 6 });
       const center = h('select.qd-inv-mini', { disabled: ro, 'aria-label': `مركز تكلفة السطر ${i + 1}`, on: { change: (e) => { l.cost_center = e.target.value; touch(); } } },
         h('option', { value: '' }, '—'), ...lookups.centers.map((c) => h('option', { value: c.id, selected: c.id === l.cost_center }, `${c.code} ${c.name}`)));
       const dims = required(l).map((x) => {

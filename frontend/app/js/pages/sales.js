@@ -7,6 +7,7 @@ import { list, command } from '../api.js';
 import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
 import { renderTable } from '../components/table.js';
+import { enhanceSelect } from '../components/combobox.js';
 import { openDialog, confirmDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
@@ -192,7 +193,7 @@ registerPage('sales-invoices', (container) => {
         doc.pay.cash_treasury = ''; doc.pay.card_treasury = ''; touch(); requoteAll(); paint();
       }, 'الفرع')),
       field('المخزن', sel((v) => whOf(doc.branch).map((w) => h('option', { value: w.id, selected: w.id === v }, w.name)), doc.warehouse, (v) => { doc.warehouse = v; touch(); }, 'المخزن')),
-      field('الزبون', sel((v) => partyOptions(customers, v, 'زبون نقدي'), doc.customer, (v) => { doc.customer = v; touch(); requoteAll(); paint(); }, 'الزبون')),
+      field('الزبون', enhanceSelect(sel((v) => partyOptions(customers, v, 'زبون نقدي'), doc.customer, (v) => { doc.customer = v; touch(); requoteAll(); paint(); }, 'الزبون'), { placeholder: 'ابحث باسم الزبون…', minOptions: 6 })),
       field('التاريخ', h('input', { type: 'date', value: doc.date, max: today(), 'aria-label': 'التاريخ', on: { change: (e) => { doc.date = e.target.value; touch(); requoteAll(); paint(); } } })),
       field('الاستحقاق', h('input', { type: 'date', value: doc.dueDate, 'aria-label': 'تاريخ الاستحقاق', title: 'فارغ: من مدة سداد الزبون أو الافتراضية',
         on: { change: (e) => { doc.dueDate = e.target.value; touch(); } } })),

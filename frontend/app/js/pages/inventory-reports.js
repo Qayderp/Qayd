@@ -11,7 +11,8 @@ import { openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
 import { money } from '../format.js';
-import { base, loadWarehouses, loadAll, loadVariantsLite, today, qty, num } from './inventory-common.js';
+import { base, loadWarehouses, loadAll, today, qty, num } from './inventory-common.js';
+import { variantCombobox } from '../components/combobox.js';
 import { companyName, downloadCsv, printReport } from './report-common.js';
 import { columnTogglePanel } from './reports-pro.js';
 
@@ -43,7 +44,6 @@ registerPage('inventory-reports', (container) => {
   let rows = [];
   let warehouses = [];
   let branches = [];
-  let variants = [];
   const hiddenReorderCols = new Set();
   const hiddenValCols = new Set();
 
@@ -275,10 +275,11 @@ registerPage('inventory-reports', (container) => {
     );
   }
 
-  async function openLimitsDialog(preVariant = '', preMin = '10', preMax = '50') {
-    if (!variants.length) variants = await loadVariantsLite();
+  async function openLimitsDialog(preVariant = '', preMin = '10', preMax = '50', preLabel = '') {
     const errEl = h('div');
-    const varSel = h('select', {}, ...variants.map((v) => h('option', { value: v.id, selected: preVariant === v.id }, v.label)));
+    const matchedRow = preVariant ? rows.find((r) => r.variant_id === preVariant) : null;
+    const initLbl = preLabel || (matchedRow ? [matchedRow.product_name, matchedRow.variant_label].filter(Boolean).join(' — ') : '');
+    const varSel = variantCombobox({ value: preVariant, initialLabel: initLbl, placeholder: 'ابحث عن الصنف أو المتغير بالاسم أو SKU…' });
     const minIn = h('input', { type: 'number', step: '0.001', min: '0', value: String(preMin ?? 10) });
     const maxIn = h('input', { type: 'number', step: '0.001', min: '0', value: preMax != null ? String(preMax) : '' });
 

@@ -6,6 +6,7 @@ import { list } from '../api.js';
 import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
 import { openDialog } from '../components/dialog.js';
+import { enhanceSelect } from '../components/combobox.js';
 import { errorBox } from '../components/form.js';
 import { accountingError } from '../labels.js';
 import { money } from '../format.js';
@@ -77,9 +78,10 @@ registerPage('reports', (container) => {
   const go = (v) => { st.view = v; render(); };
 
   function select(label, options, value, onPick, cls = '') {
+    const selEl = h('select', { 'aria-label': label, on: { change: (e) => onPick(e.target.value) } },
+      ...options.map(([v, t]) => h('option', { value: v, selected: String(v) === String(value) }, t)));
     return h(`label.qd-inv-field${cls}`, {}, h('span', {}, label),
-      h('select', { 'aria-label': label, on: { change: (e) => onPick(e.target.value) } },
-        ...options.map(([v, t]) => h('option', { value: v, selected: String(v) === String(value) }, t))));
+      options.length >= 8 ? enhanceSelect(selEl, { placeholder: `ابحث في ${label}…`, minOptions: 8 }) : selEl);
   }
   function dateInput(label, value, onPick, { disabled = false, max } = {}) {
     return h('label.qd-inv-field', {}, h('span', {}, label),
