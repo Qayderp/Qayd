@@ -48,9 +48,10 @@ registerPage('vouchers', (container) => {
     const newBtn = (k, label) => (hasAny([PERM[k]]) ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => openDraft(null, k) } }, label) : null);
     const box = h('div');
     const head = h('div.qd-inv-head', {}, h('h1', {}, 'سندات القبض والصرف'),
-      newBtn('receipt', '+ سند قبض'), newBtn('disbursement', '+ سند صرف'), newBtn('account_receipt', '+ قبض على حساب'), newBtn('account_disbursement', '+ صرف على حساب'),
-      hasAny(['payments.collect']) ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => openDraft(null, 'account_receipt', { channel: 'transfer', description: 'إشعار إضافة بنكي' }) } }, '+ إشعار إضافة بنكي') : null,
-      hasAny(['payments.disburse']) ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => openDraft(null, 'account_disbursement', { channel: 'transfer', description: 'إشعار خصم بنكي' }) } }, '+ إشعار خصم بنكي') : null);
+      h('div.qd-inv-wbtools', {},
+        newBtn('receipt', '+ سند قبض'), newBtn('disbursement', '+ سند صرف'), newBtn('account_receipt', '+ قبض على حساب'), newBtn('account_disbursement', '+ صرف على حساب'),
+        hasAny(['payments.collect']) ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => openDraft(null, 'account_receipt', { channel: 'transfer', description: 'إشعار إضافة بنكي' }) } }, '+ إشعار إضافة بنكي') : null,
+        hasAny(['payments.disburse']) ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => openDraft(null, 'account_disbursement', { channel: 'transfer', description: 'إشعار خصم بنكي' }) } }, '+ إشعار خصم بنكي') : null));
     const tabs = filterChips([['list', 'السندات'], ['unallocated', 'دفعات غير مخصصة']], tab, (k) => { tab = k; showList(); });
     if (tab === 'unallocated') { mount(page, [head, tabs, box]); unallocated(box); return; }
     const reload = () => { table.reload(); };

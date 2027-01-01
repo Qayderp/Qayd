@@ -101,7 +101,7 @@ button, select, input, textarea { font-family: inherit; font-size: inherit; }
 /* فارغ/قيد الإنشاء/ممنوع */
 .qd-empty {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  text-align: center; gap: var(--ds-space-2); padding: var(--ds-space-12);
+  text-align: center; gap: var(--ds-space-2); padding: var(--ds-space-8) var(--ds-space-6);
   color: var(--ds-text-muted);
 }
 
@@ -169,7 +169,8 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
 .qd-toast-success { border-color: var(--ds-accent); }
 
 /* صفحات القراءة (T7) */
-.qd-page { display: flex; flex-direction: column; gap: var(--ds-space-4); }
+.qd-page { display: flex; flex-direction: column; gap: var(--ds-space-4); padding-bottom: var(--ds-space-6); }
+input[type="date"] { direction: ltr; text-align: right; }
 .qd-page > h1 { margin: 0; }
 .qd-toolbar { display: flex; gap: var(--ds-space-2); max-width: 460px; }
 .qd-toolbar .qd-search { flex: 1; }
@@ -337,7 +338,7 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
 
 /* R6-2 الجزء أ: صفحات المخزون (الأصناف، الأرصدة، الحركات، بضاعة أول المدة) حسب النموذج المعتمد R6-2A-inventory.html */
 .qd-inv-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-3); flex-wrap: wrap; margin-bottom: var(--ds-space-3); }
-.qd-inv-head h1 { margin: 0; flex: 1 1 240px; }
+.qd-inv-head h1 { margin: 0; flex: 0 1 auto; }
 .qd-inv-head > div:first-child { flex: 1 1 280px; min-width: 0; }
 .qd-inv-head > div:first-child h1 { margin: 0 0 4px; }
 .qd-inv-head > div:first-child p { margin: 0; font-size: var(--ds-text-sm); }
@@ -385,7 +386,7 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
 .qd-inv-wb { padding: 0; overflow: visible; }
 .qd-inv-wbtop { display: flex; align-items: center; gap: var(--ds-space-3); flex-wrap: wrap; padding: var(--ds-space-3) var(--ds-space-4); border-bottom: 1px solid var(--ds-divider); }
 .qd-inv-wbtitle { display: flex; align-items: center; gap: var(--ds-space-2); flex: 1; flex-wrap: wrap; }
-.qd-inv-wbtools { display: flex; gap: var(--ds-space-2); flex-wrap: wrap; }
+.qd-inv-wbtools { display: flex; gap: var(--ds-space-2); flex-wrap: wrap; align-items: center; justify-content: flex-end; }
 .qd-inv-wbhdr { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--ds-space-3); padding: var(--ds-space-3) var(--ds-space-4); background: var(--ds-surface-subtle); }
 .qd-inv-wtabs { padding: 0 var(--ds-space-4); }
 .qd-inv-lines input.qd-inv-num { width: 96px; text-align: end; }
@@ -494,9 +495,18 @@ dialog.qd-dialog::backdrop { background: var(--ds-overlay, rgba(15, 23, 42, 0.45
   .qd-coa-fab.qd-acc-fab { display: none; }
 }
 /* R6-3 الجزء ب: شريط البحث بتاريخين، وأزرار الصف، وعناوين أقسام السند */
-.qd-fin-search { display: flex; gap: var(--ds-space-2); flex-wrap: wrap; align-items: end; margin: var(--ds-space-2) 0; }
-.qd-fin-search .qd-search { flex: 1 1 240px; }
-.qd-fin-date { display: flex; flex-direction: column; gap: 2px; font-size: var(--ds-text-xs); }
+.qd-fin-search {
+  display: flex; gap: var(--ds-space-2); flex-wrap: wrap; align-items: flex-end;
+  margin: 0; padding: var(--ds-space-3) var(--ds-space-4);
+  background: var(--ds-surface); border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg); box-shadow: var(--ds-shadow-card);
+}
+.qd-fin-search--simple { align-items: center; }
+.qd-fin-search .qd-search { flex: 1 1 260px; min-height: 40px; }
+.qd-fin-date { display: flex; flex-direction: column; gap: 4px; font-size: var(--ds-text-xs); margin-bottom: 0; flex: 0 0 auto; }
+.qd-fin-date input[type="date"] { min-height: 40px; width: 152px; }
+.qd-fin-search .qd-btn-secondary { min-height: 40px; white-space: nowrap; }
+.qd-fin-search .qd-link-btn { min-height: 40px; padding: 0 var(--ds-space-2); display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
 .qd-inv-actions { display: flex; gap: var(--ds-space-2); flex-wrap: wrap; align-items: center; }
 .qd-fin-h { font-size: var(--ds-text-sm); margin: var(--ds-space-3) 0 var(--ds-space-2); color: var(--ds-text-secondary); }
 .qd-fin-adj { display: flex; gap: var(--ds-space-3); flex-wrap: wrap; align-items: end; margin-top: var(--ds-space-3); }
@@ -778,10 +788,16 @@ dialog.qd-dialog.qp-wide-dlg { max-width: 980px; }
 .qd-or-tab.qd-on { background: var(--ds-accent); color: var(--ds-accent-fg); border-color: var(--ds-accent); }
 .qd-or-n { font-size: var(--ds-text-xs); background: var(--ds-surface-subtle); color: var(--ds-text-secondary); border-radius: var(--ds-radius-pill); padding: 0 7px; }
 .qd-or-tab.qd-on .qd-or-n { background: rgba(0, 0, 0, 0.28); color: #ffffff; }
-.qd-or-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
-.qd-or-filters input[type="search"] { flex: 1 1 240px; min-height: 44px; }
-.qd-or-filters select { min-height: 44px; max-width: 240px; }
-.qd-or-flabel { display: inline-flex; gap: 6px; align-items: center; }
+.qd-or-filters {
+  display: flex; flex-wrap: wrap; gap: var(--ds-space-3); align-items: center;
+  margin: 0; padding: var(--ds-space-3) var(--ds-space-4);
+  background: var(--ds-surface); border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg); box-shadow: var(--ds-shadow-card);
+}
+.qd-or-filters input[type="search"] { flex: 1 1 260px; min-height: 40px; }
+.qd-or-filters select { min-height: 40px; min-width: 170px; max-width: 240px; }
+.qd-or-flabel { display: inline-flex; flex-direction: row; gap: var(--ds-space-2); align-items: center; margin-bottom: 0; white-space: nowrap; flex: 0 0 auto; }
+.qd-or-kan > p.qd-muted { grid-column: 1 / -1; text-align: center; padding: var(--ds-space-8) var(--ds-space-4); margin: 0; }
 .qd-or-kan { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
 .qd-or-card { display: grid; gap: 6px; padding: 12px; text-align: start; width: 100%; font: inherit; color: inherit; cursor: pointer; }
 .qd-or-card:hover, .qd-or-card:focus-visible { border-color: var(--ds-accent); }
@@ -837,7 +853,11 @@ dialog.qd-dialog.qp-wide-dlg { max-width: 980px; }
   .qd-or-strip { grid-template-columns: 1fr 1fr; }
   .qd-or-ctable { display: none; }
   .qd-or-ccards { display: grid; gap: 8px; }
-  .qd-or-filters select { max-width: none; flex: 1 1 100%; }
+  .qd-or-flabel { flex: 1 1 100%; }
+  .qd-or-filters select { max-width: none; flex: 1 1 auto; }
+  .qd-fin-search { padding: var(--ds-space-3); }
+  .qd-fin-date { flex: 1 1 calc(50% - 6px); }
+  .qd-fin-date input[type="date"] { width: 100%; }
 }
 
 /* ── المساعد الذكي (Batch 2: نقل الأنماط من سمات style إلى CSS فعلي) ── */

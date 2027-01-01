@@ -375,7 +375,7 @@ registerPage('sales-customers', (container) => {
   function showList() {
     const tableBox = h('div');
     mount(page, [h('div.qd-inv-head', {}, h('h1', {}, 'العملاء')),
-      searchBar(filters, () => showList(), 'بحث باسم الزبون أو هاتفه'), tableBox,
+      searchBar(filters, () => showList(), 'بحث باسم الزبون أو هاتفه', { dates: false }), tableBox,
       h('p.qd-muted.qd-inv-note', {}, 'قائمة واحدة من الأطراف بدور الزبون. الزبون السريع من الكاشير يظهر هنا بحد ائتمان صفر حتى يحدده المدير.')]);
     const table = renderTable(tableBox, {
       columns: [

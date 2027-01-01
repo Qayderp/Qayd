@@ -37,13 +37,19 @@ export function partyOptions(parties, selected, placeholder = 'اختر الطر
  * شريط بحث وتصفية: نص (رقم المستند، الطرف، المرجع) وتاريخان. onChange(filters) عند أي تغيير.
  * يعيد العنصر، و filters الحالية في كائن مشترك.
  */
-export function searchBar(filters, onChange, placeholder = 'بحث برقم المستند أو الطرف أو المرجع') {
-  const fromIn = h('input', { type: 'date', value: filters.from || '', 'aria-label': 'من', on: { change: (e) => { filters.from = e.target.value; onChange(); } } });
-  const toIn = h('input', { type: 'date', value: filters.to || '', 'aria-label': 'إلى', on: { change: (e) => { filters.to = e.target.value; onChange(); } } });
+export function searchBar(filters, onChange, placeholder = 'بحث برقم المستند أو الطرف أو المرجع', { dates = true } = {}) {
   const search = searchInput({ placeholder, onQuery: (v) => { filters.q = v.trim(); onChange(); } });
   const qIn = search.querySelector('input');
   qIn.setAttribute('aria-label', 'بحث');
   if (filters.q) qIn.value = filters.q;
+  if (!dates) {
+    const clearQ = () => { filters.q = ''; qIn.value = ''; onChange(); };
+    return h('div.qd-fin-search.qd-fin-search--simple', {},
+      search,
+      h('button.qd-link-btn', { type: 'button', on: { click: clearQ } }, 'مسح'));
+  }
+  const fromIn = h('input', { type: 'date', dir: 'ltr', value: filters.from || '', 'aria-label': 'من', on: { change: (e) => { filters.from = e.target.value; onChange(); } } });
+  const toIn = h('input', { type: 'date', dir: 'ltr', value: filters.to || '', 'aria-label': 'إلى', on: { change: (e) => { filters.to = e.target.value; onChange(); } } });
   const setToday = () => { const t = today(); filters.from = t; filters.to = t; fromIn.value = t; toIn.value = t; onChange(); };
   const clearAll = () => { filters.q = ''; filters.from = ''; filters.to = ''; qIn.value = ''; fromIn.value = ''; toIn.value = ''; onChange(); };
   return h('div.qd-fin-search', {},
