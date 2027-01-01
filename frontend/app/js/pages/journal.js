@@ -29,6 +29,7 @@ registerPage('journal', (container) => {
   const canRead = hasAny(['accounting.rules.manage', 'reports.finance']);
   const page = h('div.qd-page');
   let filter = canPost ? 'drafts' : 'all';
+  const dateFilter = { from: '', to: '' };
   let doc = null;
   let lookups = null; // { accounts, byId, rules, dims, centers } تُجلب عند كل فتح
   let busy = false;
@@ -47,7 +48,13 @@ registerPage('journal', (container) => {
     mount(page, [
       h('div.qd-inv-head', {}, h('h1', {}, 'القيود'),
         canPost ? h('button.qd-btn-primary', { type: 'button', on: { click: () => openDraft(null) } }, '+ قيد يدوي') : null),
-      filterChips(chips, filter, (k) => { filter = k; showList(); }), box,
+      filterChips(chips, filter, (k) => { filter = k; showList(); }),
+      !(filter === 'drafts' || filter === 'submitted') ? h('div.qd-fin-search', {},
+        h('label.qd-fin-date', {}, h('span.qd-muted', {}, 'من'), h('input', { type: 'date', value: dateFilter.from, 'aria-label': 'من تاريخ', on: { change: (e) => { dateFilter.from = e.target.value; showList(); } } })),
+        h('label.qd-fin-date', {}, h('span.qd-muted', {}, 'إلى'), h('input', { type: 'date', value: dateFilter.to, 'aria-label': 'إلى تاريخ', on: { change: (e) => { dateFilter.to = e.target.value; showList(); } } })),
+        h('button.qd-btn-secondary', { type: 'button', on: { click: () => { const t = today(); dateFilter.from = t; dateFilter.to = t; showList(); } } }, 'اليوم'),
+        (dateFilter.from || dateFilter.to) ? h('button.qd-link-btn', { type: 'button', on: { click: () => { dateFilter.from = ''; dateFilter.to = ''; showList(); } } }, 'مسح') : null) : null,
+      box,
       h('p.qd-muted.qd-inv-note', {}, 'المسودة لا تأخذ رقماً، فيبقى ترقيم القيود بلا فجوات. الرقم يُعطى عند الترحيل.'),
     ]);
     const drafts = filter === 'drafts' || filter === 'submitted';
@@ -73,7 +80,14 @@ registerPage('journal', (container) => {
         { key: 'branch_id', label: 'الفرع', render: (e) => branchName(e.branch_id) },
         { key: 'total', label: 'المبلغ', render: (e) => money(e.total) },
       ],
-      fetchPage: (after) => list(`${base()}/journal-book${filter === 'all' ? '' : `?kind=${filter}`}`, { after }),
+      fetchPage: (after) => {
+        const p = new URLSearchParams();
+        if (filter !== 'all') p.set('kind', filter);
+        if (dateFilter.from) p.set('from', dateFilter.from);
+        if (dateFilter.to) p.set('to', dateFilter.to);
+        const qs = p.toString();
+        return list(`${base()}/journal-book${qs ? `?${qs}` : ''}`, { after });
+      },
       emptyTitle: 'لا قيود هنا',
     });
     box.addEventListener('click', (ev) => {

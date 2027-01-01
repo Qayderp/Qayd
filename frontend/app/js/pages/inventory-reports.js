@@ -5,7 +5,7 @@
 // + التحكم بإظهار/إخفاء الأعمدة والنقر المزدوج (Drill-Down) إلى حركات الصنف.
 import { h, mount, skeleton } from '../dom.js';
 import { list, command } from '../api.js';
-import { hasAny } from '../state.js';
+import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
 import { openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
@@ -24,7 +24,11 @@ async function loadVariantsLite() {
       out.push({ id: it.variant_id, label: it.name + (it.sku ? ` (${it.sku})` : '') });
     } else if (it.id) multi.push(it);
   }
-  const details = await Promise.all(multi.slice(0, 60).map((it) => list(`${base()}/items/${it.id}`).catch(() => null)));
+  const details = [];
+  for (let i = 0; i < multi.length; i += 20) {
+    const batch = await Promise.all(multi.slice(i, i + 20).map((it) => list(`${base()}/items/${it.id}`).catch(() => null)));
+    details.push(...batch);
+  }
   for (const d of details) {
     const prod = d?.item || d;
     if (!prod) continue;
@@ -84,14 +88,25 @@ registerPage('inventory-reports', (container) => {
       : tab === 'expiry'
         ? `${base()}/inventory-reports/expiry${qs ? `?${qs}` : ''}`
         : `${base()}/inventory-reports/valuation${qs ? `?${qs}` : ''}`;
-    const res = await list(url).catch(() => ({ items: [] }));
-    rows = res?.items || [];
+    const all = [];
+    let after = null;
+    try {
+      for (let i = 0; i < 20; i += 1) {
+        const res = await list(url, after ? { after } : {});
+        all.push(...(res?.items || []));
+        if (!res?.next || res.next === after) break;
+        after = res.next;
+      }
+    } catch (err) {
+      toast(err?.message || 'تعذر تحميل تقرير المخزون.', { kind: 'error' });
+    }
+    rows = all;
     render();
   }
 
   async function createRequisitionFromDeficits() {
     if (!rows.length) return;
-    const branchId = branches[0]?.id;
+    const branchId = getState().branchId || branches[0]?.id;
     if (!branchId) { toast('تعذّر تحديد الفرع الافتراضي.', 'error'); return; }
     try {
       const lines = rows.map((r) => ({

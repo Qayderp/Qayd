@@ -77,47 +77,57 @@ registerPage('sales-reports', (container) => {
   const hiddenProfitCols = new Set();
   const hiddenItemCols = new Set();
 
+  async function fetchAllReportRows(url) {
+    const all = [];
+    let after = null;
+    for (let i = 0; i < 20; i += 1) {
+      const res = await list(url, after ? { after } : {});
+      all.push(...(res?.items || []));
+      if (!res?.next || res.next === after) break;
+      after = res.next;
+    }
+    return all;
+  }
+
   async function refresh() {
     mount(page, [header(), tabsBar(), h('div', {}, skeleton(4))]);
     if (!branches.length) branches = await loadAll('/branches').catch(() => []);
     if ((tab === 'party_items' || tab === 'invoice_details') && !parties.length) {
       parties = await loadParties().catch(() => []);
     }
-    if (tab === 'profitability') {
-      const p = new URLSearchParams({ from: fromDate, to: toDate });
-      if (branchFilter) p.set('branch', branchFilter);
-      const res = await list(`${base()}/sales-reports/profitability?${p}`).catch(() => ({ items: [] }));
-      profitRows = res?.items || [];
-    } else if (tab === 'item_profit') {
-      const p = new URLSearchParams({ from: fromDate, to: toDate, sort: sortFilter });
-      if (branchFilter) p.set('branch', branchFilter);
-      const res = await list(`${base()}/sales-reports/item-profitability?${p}`).catch(() => ({ items: [] }));
-      itemProfitRows = res?.items || [];
-    } else if (tab === 'party_items') {
-      const p = new URLSearchParams({ from: fromDate, to: toDate });
-      if (partyFilter) p.set('party', partyFilter);
-      const res = await list(`${base()}/sales-reports/party-items?${p}`).catch(() => ({ items: [] }));
-      partyItemRows = res?.items || [];
-    } else if (tab === 'invoice_details') {
-      const p = new URLSearchParams({ from: fromDate, to: toDate });
-      if (branchFilter) p.set('branch', branchFilter);
-      if (partyFilter) p.set('customer', partyFilter);
-      if (payStatusFilter) p.set('pay_status', payStatusFilter);
-      const res = await list(`${base()}/sales-reports/invoice-details?${p}`).catch(() => ({ items: [] }));
-      invDetailRows = res?.items || [];
-    } else if (tab === 'monthly') {
-      const p = new URLSearchParams({ year: String(yearFilter) });
-      if (branchFilter) p.set('branch', branchFilter);
-      const res = await list(`${base()}/sales-reports/monthly?${p}`).catch(() => ({ items: [] }));
-      monthlyRows = res?.items || [];
-    } else if (tab === 'reps') {
-      const p = new URLSearchParams({ year: String(yearFilter), month: String(monthFilter) });
-      const res = await list(`${base()}/sales-reports/rep-commissions?${p}`).catch(() => ({ items: [] }));
-      repRows = res?.items || [];
-    } else if (tab === 'controls') {
-      const res = await list(`${base()}/settings/invoice-controls`).catch(() => null);
-      const item = res?.item || res?.items?.[0] || res;
-      if (item && typeof item.prevent_below_cost === 'boolean') controls = { ...item };
+    try {
+      if (tab === 'profitability') {
+        const p = new URLSearchParams({ from: fromDate, to: toDate });
+        if (branchFilter) p.set('branch', branchFilter);
+        profitRows = await fetchAllReportRows(`${base()}/sales-reports/profitability?${p}`);
+      } else if (tab === 'item_profit') {
+        const p = new URLSearchParams({ from: fromDate, to: toDate, sort: sortFilter });
+        if (branchFilter) p.set('branch', branchFilter);
+        itemProfitRows = await fetchAllReportRows(`${base()}/sales-reports/item-profitability?${p}`);
+      } else if (tab === 'party_items') {
+        const p = new URLSearchParams({ from: fromDate, to: toDate });
+        if (partyFilter) p.set('party', partyFilter);
+        partyItemRows = await fetchAllReportRows(`${base()}/sales-reports/party-items?${p}`);
+      } else if (tab === 'invoice_details') {
+        const p = new URLSearchParams({ from: fromDate, to: toDate });
+        if (branchFilter) p.set('branch', branchFilter);
+        if (partyFilter) p.set('customer', partyFilter);
+        if (payStatusFilter) p.set('pay_status', payStatusFilter);
+        invDetailRows = await fetchAllReportRows(`${base()}/sales-reports/invoice-details?${p}`);
+      } else if (tab === 'monthly') {
+        const p = new URLSearchParams({ year: String(yearFilter) });
+        if (branchFilter) p.set('branch', branchFilter);
+        monthlyRows = await fetchAllReportRows(`${base()}/sales-reports/monthly?${p}`);
+      } else if (tab === 'reps') {
+        const p = new URLSearchParams({ year: String(yearFilter), month: String(monthFilter) });
+        repRows = await fetchAllReportRows(`${base()}/sales-reports/rep-commissions?${p}`);
+      } else if (tab === 'controls') {
+        const res = await list(`${base()}/settings/invoice-controls`);
+        const item = res?.item || res?.items?.[0] || res;
+        if (item && typeof item.prevent_below_cost === 'boolean') controls = { ...item };
+      }
+    } catch (err) {
+      toast(err?.message || 'تعذر تحميل بيانات التقرير.', { kind: 'error' });
     }
     render();
   }

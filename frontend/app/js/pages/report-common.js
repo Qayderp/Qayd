@@ -87,8 +87,9 @@ const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 export const addDays = (s, n) => { const d = new Date(`${s}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const span = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
 
-export const PRESETS = [['month', 'هذا الشهر'], ['prev', 'الشهر السابق'], ['ytd', 'من أول السنة'], ['custom', 'فترة مخصصة']];
+export const PRESETS = [['today', 'اليوم'], ['month', 'هذا الشهر'], ['prev', 'الشهر السابق'], ['ytd', 'من أول السنة'], ['custom', 'فترة مخصصة']];
 export function presetRange(k, t = today()) {
+  if (k === 'today') return [t, t];
   const y = Number(t.slice(0, 4)); const m = Number(t.slice(5, 7));
   if (k === 'prev') { const py = m === 1 ? y - 1 : y; const pm = m === 1 ? 12 : m - 1; return [iso(py, pm, 1), iso(py, pm, lastDay(py, pm))]; }
   if (k === 'ytd') return [iso(y, 1, 1), t];

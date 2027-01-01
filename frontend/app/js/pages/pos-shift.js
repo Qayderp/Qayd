@@ -19,7 +19,7 @@ registerPage('pos-shift', (container) => {
   const canApprove = hasAny(['pos.approve']);
   const canClose = hasAny(['pos.shift.close_any']);
   const canJournal = hasAny(['accounting.rules.manage', 'reports.finance']);
-  const s = { reqs: [], shifts: [], filter: canClose ? 'pending' : '', err: '' };
+  const s = { reqs: [], shifts: [], next: null, filter: canClose ? 'pending' : '', q: '', todayOnly: false, err: '' };
   const reqBox = h('section.qd-card.qp-card-pad', { 'aria-label': 'طلبات الموافقة' });
   const shBox = h('section.qd-card.qp-card-pad', { 'aria-label': 'الورديات' });
   mount(container, h('div.qd-page.qp-admin', {}, h('div.qd-coa-head', {}, h('h1', {}, 'الوردية والدرج'),
@@ -61,18 +61,30 @@ registerPage('pos-shift', (container) => {
     loadReqs();
   }
 
-  async function loadShifts() {
+  async function loadShifts(append = false) {
     try {
       const q = s.filter ? `?status=${s.filter}` : '';
-      s.shifts = (await list(`${cbase()}/pos-shifts${q}`)).items || [];
-    } catch (e) { s.shifts = []; toast(posError(e), { kind: 'error' }); }
+      const res = await list(`${cbase()}/pos-shifts${q}`, append && s.next ? { after: s.next } : {});
+      s.shifts = append ? [...s.shifts, ...(res.items || [])] : (res.items || []);
+      s.next = res.next || null;
+    } catch (e) { if (!append) s.shifts = []; s.next = null; toast(posError(e), { kind: 'error' }); }
     paintShifts();
   }
   function paintShifts() {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const qLower = s.q.trim().toLowerCase();
+    const visible = s.shifts.filter(({ shift: x, register_name: reg }) => {
+      if (s.todayOnly && String(x.openedAt || '').slice(0, 10) !== todayStr) return false;
+      if (qLower && !`${x.number || ''} ${reg || ''} ${x.openedBy?.name || ''}`.toLowerCase().includes(qLower)) return false;
+      return true;
+    });
     mount(shBox, [h('div.qp-dhead', {}, h('h2', {}, 'الورديات'),
-      h('select', { 'aria-label': 'حالة الوردية', on: { change: (e) => { s.filter = e.target.value; loadShifts(); } } }, ...FILTERS.map(([k, l]) => h('option', { value: k, selected: s.filter === k }, l)))),
-    s.shifts.length ? h('table.qd-table.stack.qp-shifts', {}, h('thead', {}, h('tr', {}, ...['الوردية', 'نقطة البيع', 'الكاشير', 'الحالة', 'المعدود', 'الفرق', ''].map((x) => h('th', {}, x)))),
-      h('tbody', {}, ...s.shifts.map(({ shift: x, register_name: reg }) => h('tr', { 'data-shift': x.id },
+      h('div.qd-fin-search', {},
+        h('input', { type: 'search', value: s.q, placeholder: 'بحث برقم الوردية أو الكاشير...', 'aria-label': 'بحث في الورديات', on: { input: (e) => { s.q = e.target.value; paintShifts(); } } }),
+        h('button', { type: 'button', class: s.todayOnly ? 'qd-btn-primary' : 'qd-btn-secondary', on: { click: () => { s.todayOnly = !s.todayOnly; paintShifts(); } } }, 'اليوم'),
+        h('select', { 'aria-label': 'حالة الوردية', on: { change: (e) => { s.filter = e.target.value; loadShifts(false); } } }, ...FILTERS.map(([k, l]) => h('option', { value: k, selected: s.filter === k }, l))))),
+    visible.length ? h('table.qd-table.stack.qp-shifts', {}, h('thead', {}, h('tr', {}, ...['الوردية', 'نقطة البيع', 'الكاشير', 'الحالة', 'المعدود', 'الفرق', ''].map((x) => h('th', {}, x)))),
+      h('tbody', {}, ...visible.map(({ shift: x, register_name: reg }) => h('tr', { 'data-shift': x.id },
         h('td.line', { 'data-l': 'الوردية' }, h('span', { dir: 'ltr' }, x.number)),
         h('td.line', { 'data-l': 'نقطة البيع' }, reg),
         h('td.line', { 'data-l': 'الكاشير' }, x.openedBy?.name || '—'),
@@ -83,7 +95,8 @@ registerPage('pos-shift', (container) => {
         h('td', {}, h('div.qp-rowacts', {},
           x.status === 'pending' && canClose ? h('button.qd-btn-primary', { type: 'button', on: { click: () => approveClose(x) } }, 'اعتمد الفرق') : null,
           Number(x.openingDifference) && !x.openingReviewed && canClose ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => review(x) } }, 'راجعت فرق الافتتاح') : null,
-          h('button.qd-link-btn', { type: 'button', on: { click: () => details(x, reg) } }, 'التفاصيل'))))))) : h('p.qp-empty', {}, 'لا ورديات بهذه الحالة.')]);
+          h('button.qd-link-btn', { type: 'button', on: { click: () => details(x, reg) } }, 'التفاصيل'))))))) : h('p.qp-empty', {}, 'لا ورديات مطابقة للتصفية الحالية.'),
+    s.next ? h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => loadShifts(true) } }, 'تحميل المزيد من الورديات')) : null]);
   }
 
   async function approveClose(x) {

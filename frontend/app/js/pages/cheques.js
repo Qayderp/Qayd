@@ -92,8 +92,16 @@ registerPage('cheques', (container) => {
   }
 
   async function loadRows() {
-    const res = await list(buildQuery(), {});
-    rows = res.items || [];
+    const url = buildQuery();
+    const all = [];
+    let after = null;
+    for (let i = 0; i < 20; i += 1) {
+      const res = await list(url, after ? { after } : {});
+      all.push(...(res.items || []));
+      if (!res.next || res.next === after) break;
+      after = res.next;
+    }
+    rows = all;
   }
 
   function statusChip(st) {
@@ -328,8 +336,16 @@ registerPage('cheques', (container) => {
             field('الحالة', h('select', { on: { change: (e) => { filters.status = e.target.value; render(); } } },
               h('option', { value: '', selected: !filters.status }, 'الكل'),
               ...Object.entries(STATUS_CHIP).map(([k, [l]]) => h('option', { value: k, selected: filters.status === k }, l)))),
+            field('الجهة', h('select', { on: { change: (e) => { filters.party = e.target.value; render(); } } },
+              h('option', { value: '', selected: !filters.party }, 'كل الجهات'),
+              ...lk.parties.map((p) => h('option', { value: p.id, selected: filters.party === p.id }, p.name)))),
+            field('تحرير من', h('input', { type: 'date', value: filters.from, on: { change: (e) => { filters.from = e.target.value; render(); } } })),
+            field('تحرير إلى', h('input', { type: 'date', value: filters.to, on: { change: (e) => { filters.to = e.target.value; render(); } } })),
             field('استحقاق من', h('input', { type: 'date', value: filters.due_from, on: { change: (e) => { filters.due_from = e.target.value; render(); } } })),
             field('استحقاق إلى', h('input', { type: 'date', value: filters.due_to, on: { change: (e) => { filters.due_to = e.target.value; render(); } } })),
+            h('div.qd-inv-field', {}, h('span', {}, 'سريع'), h('div', {},
+              h('button.qd-btn-secondary', { type: 'button', on: { click: () => { const t = today(); filters.from = t; filters.to = t; render(); } } }, 'اليوم'), ' ',
+              h('button.qd-link-btn', { type: 'button', on: { click: () => { filters = { kind: '', status: '', from: '', to: '', due_from: '', due_to: '', party: '', account: '' }; render(); } } }, 'مسح'))),
           );
 
       mount(page, [

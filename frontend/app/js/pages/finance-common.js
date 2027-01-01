@@ -38,12 +38,20 @@ export function partyOptions(parties, selected, placeholder = 'اختر الطر
  * يعيد العنصر، و filters الحالية في كائن مشترك.
  */
 export function searchBar(filters, onChange, placeholder = 'بحث برقم المستند أو الطرف أو المرجع') {
-  const date = (key, label) => h('label.qd-fin-date', {}, h('span.qd-muted', {}, label),
-    h('input', { type: 'date', value: filters[key] || '', 'aria-label': label, on: { change: (e) => { filters[key] = e.target.value; onChange(); } } }));
+  const fromIn = h('input', { type: 'date', value: filters.from || '', 'aria-label': 'من', on: { change: (e) => { filters.from = e.target.value; onChange(); } } });
+  const toIn = h('input', { type: 'date', value: filters.to || '', 'aria-label': 'إلى', on: { change: (e) => { filters.to = e.target.value; onChange(); } } });
   const search = searchInput({ placeholder, onQuery: (v) => { filters.q = v.trim(); onChange(); } });
-  search.querySelector('input').setAttribute('aria-label', 'بحث');
-  if (filters.q) search.querySelector('input').value = filters.q;
-  return h('div.qd-fin-search', {}, search, date('from', 'من'), date('to', 'إلى'));
+  const qIn = search.querySelector('input');
+  qIn.setAttribute('aria-label', 'بحث');
+  if (filters.q) qIn.value = filters.q;
+  const setToday = () => { const t = today(); filters.from = t; filters.to = t; fromIn.value = t; toIn.value = t; onChange(); };
+  const clearAll = () => { filters.q = ''; filters.from = ''; filters.to = ''; qIn.value = ''; fromIn.value = ''; toIn.value = ''; onChange(); };
+  return h('div.qd-fin-search', {},
+    search,
+    h('label.qd-fin-date', {}, h('span.qd-muted', {}, 'من'), fromIn),
+    h('label.qd-fin-date', {}, h('span.qd-muted', {}, 'إلى'), toIn),
+    h('button.qd-btn-secondary', { type: 'button', on: { click: setToday } }, 'اليوم'),
+    h('button.qd-link-btn', { type: 'button', on: { click: clearAll } }, 'مسح'));
 }
 export function query(path, filters, extra = {}) {
   const p = new URLSearchParams();

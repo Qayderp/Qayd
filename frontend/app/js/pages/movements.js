@@ -24,13 +24,19 @@ registerPage('movements', async (container) => {
   const select = (label, options, key, all) => h('label.qd-inv-field', {}, h('span', {}, label),
     h('select', { on: { change: (e) => { f[key] = e.target.value; load(); } } }, h('option', { value: '' }, all),
       ...options.map(([v, l]) => h('option', { value: v, selected: f[key] === v }, l))));
-  const date = (label, key) => h('label.qd-inv-field', {}, h('span', {}, label),
-    h('input', { type: 'date', on: { change: (e) => { f[key] = e.target.value; load(); } } }));
+  const fromIn = h('input', { type: 'date', value: f.from, on: { change: (e) => { f.from = e.target.value; load(); } } });
+  const toIn = h('input', { type: 'date', value: f.to, on: { change: (e) => { f.to = e.target.value; load(); } } });
   const whBox = h('div');
+  const todayIso = () => new Date().toISOString().slice(0, 10);
 
   mount(container, h('div.qd-page', {},
     h('div.qd-inv-head', {}, h('h1', {}, 'حركة الأصناف')),
-    h('section.qd-card.qd-inv-mvf', {}, itemBox, whBox, select('نوع الحركة', TYPES, 'type', 'كل الأنواع'), date('من', 'from'), date('إلى', 'to')),
+    h('section.qd-card.qd-inv-mvf', {}, itemBox, whBox, select('نوع الحركة', TYPES, 'type', 'كل الأنواع'),
+      h('label.qd-inv-field', {}, h('span', {}, 'من'), fromIn),
+      h('label.qd-inv-field', {}, h('span', {}, 'إلى'), toIn),
+      h('div.qd-inv-field', {}, h('span', {}, 'سريع'), h('div', {},
+        h('button.qd-btn-secondary', { type: 'button', on: { click: () => { const t = todayIso(); f.from = t; f.to = t; fromIn.value = t; toIn.value = t; load(); } } }, 'اليوم'), ' ',
+        h('button.qd-link-btn', { type: 'button', on: { click: () => { f.from = ''; f.to = ''; fromIn.value = ''; toIn.value = ''; load(); } } }, 'مسح')))),
     tableBox, note));
 
   function paintItem() {
