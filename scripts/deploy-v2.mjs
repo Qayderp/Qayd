@@ -1,0 +1,178 @@
+#!/usr/bin/env node
+// أمر النشر الموحّد لقيد V2 (scripts/deploy-v2.mjs)
+// يوحّد: فحص أمان الواجهة + اختبارات الواجهة + مزامنة Edge Function + فحص Deno +
+// ترحيل Supabase (اختياري) + نشر Edge Function + نسخ tokens.css مؤقتاً ونشر Cloudflare Pages مع تنظيف تلقائي.
+//
+// الاستخدام:
+//   node scripts/deploy-v2.mjs --dry-run                # فحص كامل بدون نشر فعلي
+//   node scripts/deploy-v2.mjs                          # نشر كامل (ترحيل إذا ضُبط الرابط + Edge + Pages)
+//   node scripts/deploy-v2.mjs --skip-migrate           # نشر Edge + Pages فقط
+//   node scripts/deploy-v2.mjs --skip-migrate --skip-edge  # نشر Cloudflare Pages فقط
+//   node scripts/deploy-v2.mjs --project-name=qayderp  # تحديد اسم مشروع Cloudflare Pages
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
+const IS_WIN = process.platform === 'win32';
+const args = process.argv.slice(2);
+
+if (args.includes('--help') || args.includes('-h')) {
+  console.log(`
+QAYD V2 Unified Deploy Script (scripts/deploy-v2.mjs)
+
+Options:
+  --dry-run                Run checks & temporary sync/copy without deploying
+  --skip-migrate           Skip database/v2/migrate-supabase.mjs up
+  --skip-edge              Skip Supabase Edge Function sync/check/deploy
+  --skip-pages             Skip Cloudflare Pages deploy
+  --skip-deno              Skip deno check step
+  --strict-deno            Fail if deno CLI is not installed locally
+  --project-name=<name>    Cloudflare Pages project name (default: qayderp)
+  --function-name=<name>   Supabase Edge Function name (default: qayd-api)
+`);
+  process.exit(0);
+}
+
+const hasFlag = (f) => args.includes(f);
+const getOpt = (prefix, fallback) => {
+  const hit = args.find((a) => a.startsWith(prefix));
+  return hit ? hit.slice(prefix.length).trim() || fallback : fallback;
+};
+
+const DRY_RUN = hasFlag('--dry-run');
+const SKIP_MIGRATE = hasFlag('--skip-migrate');
+const SKIP_EDGE = hasFlag('--skip-edge');
+const SKIP_PAGES = hasFlag('--skip-pages');
+const SKIP_DENO = hasFlag('--skip-deno');
+const STRICT_DENO = hasFlag('--strict-deno');
+const PAGES_PROJECT = getOpt('--project-name=', process.env.QAYD_PAGES_PROJECT || 'qayderp');
+const EDGE_FUNCTION = getOpt('--function-name=', process.env.QAYD_EDGE_FUNCTION || 'qayd-api');
+
+function step(title) {
+  console.log(`\n==> ${title}`);
+}
+
+function run(cmd, cmdArgs, { shell = false, allowFail = false } = {}) {
+  const printable = [cmd, ...cmdArgs].join(' ');
+  console.log(`$ ${printable}`);
+  const res = spawnSync(cmd, cmdArgs, {
+    cwd: ROOT,
+    stdio: 'inherit',
+    shell,
+    env: process.env,
+  });
+  if (res.error) {
+    if (allowFail) return { ok: false, error: res.error };
+    throw res.error;
+  }
+  if (res.status !== 0) {
+    if (allowFail) return { ok: false, status: res.status };
+    throw new Error(`Command failed (${res.status}): ${printable}`);
+  }
+  return { ok: true, status: 0 };
+}
+
+function hasBinary(bin) {
+  const probe = spawnSync(bin, ['--version'], {
+    cwd: ROOT,
+    stdio: 'ignore',
+    shell: IS_WIN,
+  });
+  return !probe.error && probe.status === 0;
+}
+
+async function main() {
+  console.log(`QAYD V2 Deploy${DRY_RUN ? ' [DRY-RUN]' : ''} — Pages: ${PAGES_PROJECT}, Edge: ${EDGE_FUNCTION}`);
+
+  // 1. فحص أمان الواجهة والاختبارات
+  step('1/5 فحص أمان الواجهة واختبارات UI Safety');
+  run(process.execPath, ['scripts/check-ui-safety.mjs']);
+  run(process.execPath, ['--test', 'tests/ui-safety.test.mjs']);
+
+  // 2. فحص صياغة وحدات الخادم الأساسية
+  step('2/5 فحص صياغة ملفات الخادم الأساسية');
+  for (const rel of [
+    'server/v2/commands/registry.js',
+    'server/v2/authz/registry.js',
+    'server/v2/http/router.js',
+  ]) {
+    run(process.execPath, ['--check', rel]);
+  }
+
+  // 3. ترحيلات قاعدة البيانات (عند ضبط SUPABASE_MIGRATOR_URL)
+  if (!SKIP_MIGRATE) {
+    step('3/5 ترحيلات قاعدة البيانات (Supabase)');
+    if (DRY_RUN) {
+      console.log('[dry-run] تخطي تشغيل database/v2/migrate-supabase.mjs up');
+    } else if (!String(process.env.SUPABASE_MIGRATOR_URL || '').trim()) {
+      console.log('تنبيه: المتغير SUPABASE_MIGRATOR_URL غير مضبوط — تم تخطي الترحيل التلقائي.');
+    } else {
+      run(process.execPath, ['database/v2/migrate-supabase.mjs', 'up']);
+    }
+  } else {
+    step('3/5 ترحيلات قاعدة البيانات — تم التخطي (--skip-migrate)');
+  }
+
+  // 4. مزامنة وفحص ونشر Supabase Edge Function مع تنظيف تلقائي
+  if (!SKIP_EDGE) {
+    step(`4/5 مزامنة وفحص ونشر Edge Function (${EDGE_FUNCTION})`);
+    try {
+      run(process.execPath, ['scripts/sync-edge-function.mjs']);
+      if (!SKIP_DENO) {
+        if (hasBinary('deno')) {
+          run('deno', [
+            'check',
+            '--config',
+            `supabase/functions/${EDGE_FUNCTION}/deno.json`,
+            `supabase/functions/${EDGE_FUNCTION}/index.ts`,
+          ], { shell: IS_WIN });
+        } else if (STRICT_DENO) {
+          throw new Error('deno CLI غير مثبت محلياً (مطلوب مع --strict-deno)');
+        } else {
+          console.log('تنبيه: أداة deno غير مثبتة محلياً — تم تخطي deno check (يُفحص تلقائياً في GitHub Actions CI).');
+        }
+      }
+      if (DRY_RUN) {
+        console.log(`[dry-run] npx supabase functions deploy ${EDGE_FUNCTION} --no-verify-jwt`);
+      } else {
+        run('npx', ['supabase', 'functions', 'deploy', EDGE_FUNCTION, '--no-verify-jwt'], { shell: IS_WIN });
+      }
+    } finally {
+      run(process.execPath, ['scripts/sync-edge-function.mjs', '--clean'], { allowFail: true });
+    }
+  } else {
+    step('4/5 Edge Function — تم التخطي (--skip-edge)');
+  }
+
+  // 5. نشر Cloudflare Pages مع نسخ وتنظيف tokens.css تلقائياً
+  if (!SKIP_PAGES) {
+    step(`5/5 نشر الواجهة على Cloudflare Pages (${PAGES_PROJECT})`);
+    const tokensSrc = path.join(ROOT, 'frontend', 'design-system', 'tokens.css');
+    const tokensDir = path.join(ROOT, 'frontend', 'app', 'design-system');
+    const tokensDst = path.join(tokensDir, 'tokens.css');
+    try {
+      await fs.mkdir(tokensDir, { recursive: true });
+      await fs.copyFile(tokensSrc, tokensDst);
+      console.log('Copied frontend/design-system/tokens.css -> frontend/app/design-system/tokens.css');
+      if (DRY_RUN) {
+        console.log(`[dry-run] npx wrangler pages deploy frontend/app --project-name=${PAGES_PROJECT}`);
+      } else {
+        run('npx', ['wrangler', 'pages', 'deploy', 'frontend/app', `--project-name=${PAGES_PROJECT}`], { shell: IS_WIN });
+      }
+    } finally {
+      await fs.rm(tokensDir, { recursive: true, force: true });
+      console.log('Cleaned temporary frontend/app/design-system');
+    }
+  } else {
+    step('5/5 Cloudflare Pages — تم التخطي (--skip-pages)');
+  }
+
+  console.log(`\nاكتمل ${DRY_RUN ? 'الفحص التجريبي (dry-run)' : 'النشر'} بنجاح.`);
+}
+
+main().catch((err) => {
+  console.error(`\nفشل النشر: ${err?.message || err}`);
+  process.exit(1);
+});

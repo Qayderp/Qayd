@@ -1,0 +1,143 @@
+name: QAYD V2 CI (UI Safety, Deno Edge & PostgreSQL 16 Migrations)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-v2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui-and-syntax:
+    name: UI Safety & JS Syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Run UI safety scanner
+        run: node scripts/check-ui-safety.mjs
+
+      - name: Run UI safety test suite
+        run: node --test tests/ui-safety.test.mjs
+
+      - name: Syntax-check server/v2, frontend/app/js, and scripts
+        run: |
+          set -euo pipefail
+          find server/v2 frontend/app/js scripts -type f \( -name '*.js' -o -name '*.mjs' \) | sort | while read -r f; do
+            node --check "$f"
+          done
+          echo "All JS/MJS files passed node --check."
+
+      - name: Dry-run unified deploy script
+        run: node scripts/deploy-v2.mjs --dry-run --skip-deno
+
+  deno-edge-check:
+    name: Deno Edge Function Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Sync server/v2 into supabase/functions/_shared
+        run: node scripts/sync-edge-function.mjs
+
+      - name: Type-check Supabase Edge Function (qayd-api) with Deno
+        run: deno check --config supabase/functions/qayd-api/deno.json supabase/functions/qayd-api/index.ts
+
+      - name: Clean synced files
+        if: always()
+        run: node scripts/sync-edge-function.mjs --clean
+
+  postgres-migrations:
+    name: PostgreSQL 16 Full Migrations & Registry Check
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: qayd_v2_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d qayd_v2_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install pg dependency
+        run: npm ci --omit=dev
+
+      - name: Bootstrap QAYD roles and extensions on PostgreSQL 16
+        env:
+          PGPASSWORD: ci_password
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -p 5432 -U postgres -d qayd_v2_ci -v ON_ERROR_STOP=1 -f database/v2/bootstrap/01_roles.sql
+          psql -h 127.0.0.1 -p 5432 -U postgres -d qayd_v2_ci -v ON_ERROR_STOP=1 -f database/v2/bootstrap/02_database.sql
+          psql -h 127.0.0.1 -p 5432 -U postgres -d qayd_v2_ci -v ON_ERROR_STOP=1 -c "ALTER ROLE qayd_migrator PASSWORD 'ci_password'; ALTER ROLE qayd_app PASSWORD 'ci_password';"
+
+      - name: Run all V2 migrations (0001..latest)
+        env:
+          PGPASSWORD: ci_password
+        run: |
+          set -euo pipefail
+          node database/v2/migrate.mjs up --db qayd_v2_ci --host 127.0.0.1 --port 5432 --user qayd_migrator
+          node database/v2/migrate.mjs ensure-key --db qayd_v2_ci --host 127.0.0.1 --port 5432 --user qayd_migrator
+
+      - name: Verify authz & command registries against migrated DB
+        env:
+          PGPASSWORD: ci_password
+        run: |
+          node --input-type=module - << 'EOF'
+          import pg from 'pg';
+          import { assertRegistry } from './server/v2/authz/registry.js';
+          import { COMMANDS } from './server/v2/commands/registry.js';
+
+          const pool = new pg.Pool({
+            host: '127.0.0.1',
+            port: 5432,
+            database: 'qayd_v2_ci',
+            user: 'qayd_app',
+            password: 'ci_password',
+            ssl: false,
+          });
+          try {
+            await assertRegistry(pool);
+            const { rows } = await pool.query('SELECT type FROM app.command_catalog()');
+            const dbCmds = new Set(rows.map((r) => r.type));
+            const missingInDb = Object.keys(COMMANDS).filter((k) => !dbCmds.has(k));
+            if (missingInDb.length) {
+              throw new Error(`Commands in registry.js missing from DB: ${missingInDb.join(', ')}`);
+            }
+            console.log(`CI OK: assertRegistry passed & ${dbCmds.size} DB commands verified.`);
+          } finally {
+            await pool.end();
+          }
+          EOF
