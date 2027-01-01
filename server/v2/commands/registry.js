@@ -681,6 +681,42 @@ export const COMMANDS = {
   'share.revoke_link': company({
     token_id: uuid,
   }),
+  // الأصول الثابتة والإهلاك الشهري وفق معيار IAS 16 (الدفعة 18 — 0164)
+  'assets.save': company({
+    id: optional(uuid),
+    asset_code: text(1, 40),
+    name: text(1, 160),
+    category: optional(text(1, 80)),
+    branch: uuid,
+    cost_center: nullable(uuid),
+    custodian: nullable(text(0, 120)),
+    location: nullable(text(0, 160)),
+    acquisition_date: dateText,
+    ready_date: optional(dateText),
+    acquisition_cost: positive,
+    salvage_value: optional(money),
+    useful_life_months: int(1, 1200),
+    depreciation_method: optional(oneOf('straight_line', 'declining_balance')),
+    declining_rate_pct: nullable((v, f) => (pct(v, f) > 0 ? v : bad(f))),
+    asset_account: uuid,
+    accum_depr_account: uuid,
+    depr_expense_account: uuid,
+    notes: nullable(text(0, 500)),
+  }),
+  'assets.run_depreciation': company({
+    period_ym: match(/^[0-9]{4}-(0[1-9]|1[0-2])$/),
+    branch: optional(uuid),
+    date: optional(dateText),
+    reason,
+  }),
+  'assets.dispose': company({
+    asset: uuid,
+    date: dateText,
+    proceeds: optional(money),
+    treasury: optional(uuid),
+    gain_loss_account: optional(uuid),
+    reason,
+  }),
 };
 
 /** جسم الأمر: مخطط الغلاف وحمولته معاً. */

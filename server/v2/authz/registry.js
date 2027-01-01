@@ -295,6 +295,33 @@ export const COMPANY_READS = {
       { name: 'doc_id', type: 'uuid' },
     ],
   },
+  // الأصول الثابتة والإهلاك الشهري IAS 16 (الدفعة 18 — 0164)
+  '/api/v2/companies/{id}/fixed-assets': {
+    permissions: ['accounting.rules.manage', 'reports.finance', 'journal.post'],
+    scope: 'any',
+    fn: 'app.list_fixed_assets',
+    page: 100,
+    filters: [
+      { name: 'status', type: 'text', match: /^(active|fully_depreciated|disposed)$/ },
+      { name: 'branch', type: 'uuid' },
+    ],
+  },
+  '/api/v2/companies/{id}/fixed-assets/{asset}': {
+    permissions: ['accounting.rules.manage', 'reports.finance', 'journal.post'],
+    scope: 'any',
+    fn: 'app.read_fixed_asset',
+    page: 1,
+    param: 'asset',
+  },
+  '/api/v2/companies/{id}/depreciation-runs': {
+    permissions: ['accounting.rules.manage', 'reports.finance', 'journal.post'],
+    scope: 'any',
+    fn: 'app.list_depreciation_runs',
+    page: 100,
+    filters: [
+      { name: 'period', type: 'text', match: /^[0-9]{4}-(0[1-9]|1[0-2])$/ },
+    ],
+  },
 };
 
 export const readArgs = (r) => [
