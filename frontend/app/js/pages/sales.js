@@ -479,6 +479,7 @@ registerPage('sales-invoices', (container) => {
 
 // ——— العملاء ———
 registerPage('sales-customers', (container) => {
+  const canManage = hasAny(['customers.manage']);
   const canLimit = hasAny(['credit.override']);
   const canRep = hasAny(['parties.assign_rep']);
   const page = h('div.qd-page.qd-si');
@@ -488,9 +489,13 @@ registerPage('sales-customers', (container) => {
 
   function showList() {
     const tableBox = h('div');
-    mount(page, [h('div.qd-inv-head', {}, h('h1', {}, 'العملاء')),
+    mount(page, [
+      h('div.qd-inv-head', {}, h('h1', {}, 'العملاء'),
+        canManage ? h('button.qd-btn-primary.qd-pi-headadd', { type: 'button', on: { click: addCustomer } }, '+ عميل جديد') : null),
       searchBar(filters, () => showList(), 'بحث باسم الزبون أو هاتفه', { dates: false }), tableBox,
-      h('p.qd-muted.qd-inv-note', {}, 'قائمة واحدة من الأطراف بدور الزبون. الزبون السريع من الكاشير يظهر هنا بحد ائتمان صفر حتى يحدده المدير.')]);
+      h('p.qd-muted.qd-inv-note', {}, 'قائمة واحدة من الأطراف بدور الزبون. الزبون السريع من الكاشير يظهر هنا بحد ائتمان صفر حتى يحدده المدير.'),
+      canManage ? h('button.qd-btn-primary.qd-coa-fab', { type: 'button', on: { click: addCustomer } }, '+ عميل') : null,
+    ]);
     const table = renderTable(tableBox, {
       columns: [
         { key: 'name', label: 'الزبون', render: (o) => h('div', {}, h('div.qd-inv-name', {}, o.name), o.phone ? h('div.qd-muted.qd-inv-sub', { dir: 'ltr' }, o.phone) : null) },
@@ -502,6 +507,7 @@ registerPage('sales-customers', (container) => {
       ],
       fetchPage: (after) => list(query('/sales-customers', filters), { after }),
       emptyTitle: 'لا زبائن',
+      emptyMessage: canManage ? 'ابدأ بـ«+ عميل جديد» لإضافة أول عميل.' : undefined,
     });
     tableBox.addEventListener('click', (e) => {
       const tr = e.target.closest('tbody tr');
@@ -509,6 +515,45 @@ registerPage('sales-customers', (container) => {
       const row = table.getRows()[Array.from(tr.parentNode.children).indexOf(tr)];
       if (row) openCard(row.id);
     });
+  }
+
+  async function addCustomer() {
+    const done = await openDialog((panel, close) => {
+      const msg = h('div');
+      let saving = false;
+      const name = h('input', { maxlength: 120, 'aria-label': 'اسم العميل', required: true });
+      const kind = h('select', { 'aria-label': 'النوع' }, h('option', { value: 'person' }, 'شخص'), h('option', { value: 'organization' }, 'شركة'));
+      const phone = h('input', { dir: 'ltr', inputmode: 'tel', placeholder: '+21891xxxxxxx', 'aria-label': 'الهاتف' });
+      const saveBtn = h('button.qd-btn-primary', { type: 'button', on: { click: () => save() } }, 'حفظ');
+      const save = async () => {
+        if (saving) return;
+        const cleanName = name.value.trim();
+        const cleanPhone = phone.value.trim();
+        if (cleanName.length < 2) { mount(msg, errorBox('اكتب اسم العميل (حرفين على الأقل).')); return; }
+        saving = true; saveBtn.disabled = true; mount(msg, []);
+        const r = await command(`${base()}/commands/parties.create`, {
+          kind: kind.value, name: cleanName, roles: ['customer'], ...(cleanPhone ? { phone: cleanPhone } : {}),
+        }, { intent: `parties.create:customer:${cleanName}` });
+        saving = false; saveBtn.disabled = false;
+        if (r.ok) close(r.result?.result || r.result || true);
+        else mount(msg, errorBox(r.unknown ? 'تعذّر التأكد من الحفظ. حدّث القائمة قبل المحاولة مرة أخرى.' : salesError(r.error)));
+      };
+      mount(panel, [
+        h('h2', {}, 'عميل جديد'),
+        field('الاسم *', name),
+        field('النوع', kind),
+        field('الهاتف (اختياري)', phone),
+        msg,
+        h('div.qd-modal-actions', {},
+          h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(false) } }, 'إلغاء'),
+          saveBtn),
+      ]);
+      setTimeout(() => name.focus(), 20);
+    });
+    if (done) {
+      toast('أُضيف العميل بنجاح.', { kind: 'success' });
+      showList();
+    }
   }
 
   async function openCard(id) {
