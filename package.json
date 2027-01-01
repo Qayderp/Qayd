@@ -31,6 +31,7 @@
     "dryrun:stock": "node tests/pg-v2/run.mjs stock-migration",
     "dryrun:ledger": "node tests/pg-v2/run.mjs opening-migration",
     "dev:v2": "node scripts/dev-v2.mjs",
+    "build:pages": "node scripts/build-pages.mjs",
     "deploy:v2": "node scripts/deploy-v2.mjs",
     "dryrun:sales": "node scripts/check-ui-safety.mjs && playwright test -c playwright.v2.config.mjs tests/e2e-v2/dryrun-month.spec.mjs",
     "perf:sales": "node tests/pg-v2/run.mjs --perf-sales",
@@ -55,7 +56,8 @@
   ],
   "license": "PROPRIETARY",
   "devDependencies": {
-    "@playwright/test": "1.65.1"
+    "@playwright/test": "1.65.1",
+    "esbuild": "^0.25.2"
   },
   "dependencies": {
     "gsap": "^3.15.1",

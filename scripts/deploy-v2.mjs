@@ -30,6 +30,7 @@ Options:
   --skip-migrate           Skip database/v2/migrate-supabase.mjs up
   --skip-edge              Skip Supabase Edge Function sync/check/deploy
   --skip-pages             Skip Cloudflare Pages deploy
+  --no-bundle              Deploy raw frontend/app without esbuild bundling
   --skip-deno              Skip deno check step
   --strict-deno            Fail if deno CLI is not installed locally
   --no-use-api             Omit --use-api from supabase functions deploy (use local Docker)
@@ -50,6 +51,7 @@ const DRY_RUN = hasFlag('--dry-run');
 const SKIP_MIGRATE = hasFlag('--skip-migrate');
 const SKIP_EDGE = hasFlag('--skip-edge');
 const SKIP_PAGES = hasFlag('--skip-pages');
+const NO_BUNDLE = hasFlag('--no-bundle');
 const SKIP_DENO = hasFlag('--skip-deno');
 const STRICT_DENO = hasFlag('--strict-deno');
 const USE_API = !hasFlag('--no-use-api');
@@ -192,25 +194,42 @@ async function main() {
     step('4/5 Edge Function — تم التخطي (--skip-edge)');
   }
 
-  // 5. نشر Cloudflare Pages مع نسخ وتنظيف tokens.css تلقائياً
+  // 5. تجميع ونشر Cloudflare Pages (بـ esbuild افتراضياً مع خيار --no-bundle الاحتياطي)
   if (!SKIP_PAGES) {
-    step(`5/5 نشر الواجهة على Cloudflare Pages (${PAGES_PROJECT})`);
-    const tokensSrc = path.join(ROOT, 'frontend', 'design-system', 'tokens.css');
-    const tokensDir = path.join(ROOT, 'frontend', 'app', 'design-system');
-    const tokensDst = path.join(tokensDir, 'tokens.css');
-    try {
-      await fs.mkdir(tokensDir, { recursive: true });
-      await fs.copyFile(tokensSrc, tokensDst);
-      console.log('Copied frontend/design-system/tokens.css -> frontend/app/design-system/tokens.css');
-      const pagesArgs = ['--yes', 'wrangler', 'pages', 'deploy', 'frontend/app', `--project-name=${PAGES_PROJECT}`];
-      if (DRY_RUN) {
-        console.log(`[dry-run] npx ${pagesArgs.join(' ')}`);
-      } else {
-        run('npx', pagesArgs, { shell: IS_WIN });
+    step(`5/5 تجميع ونشر الواجهة على Cloudflare Pages (${PAGES_PROJECT})`);
+    if (NO_BUNDLE) {
+      const tokensSrc = path.join(ROOT, 'frontend', 'design-system', 'tokens.css');
+      const tokensDir = path.join(ROOT, 'frontend', 'app', 'design-system');
+      const tokensDst = path.join(tokensDir, 'tokens.css');
+      try {
+        await fs.mkdir(tokensDir, { recursive: true });
+        await fs.copyFile(tokensSrc, tokensDst);
+        console.log('Copied frontend/design-system/tokens.css -> frontend/app/design-system/tokens.css');
+        const pagesArgs = ['--yes', 'wrangler', 'pages', 'deploy', 'frontend/app', `--project-name=${PAGES_PROJECT}`];
+        if (DRY_RUN) {
+          console.log(`[dry-run] npx ${pagesArgs.join(' ')}`);
+        } else {
+          run('npx', pagesArgs, { shell: IS_WIN });
+        }
+      } finally {
+        await fs.rm(tokensDir, { recursive: true, force: true });
+        console.log('Cleaned temporary frontend/app/design-system');
       }
-    } finally {
-      await fs.rm(tokensDir, { recursive: true, force: true });
-      console.log('Cleaned temporary frontend/app/design-system');
+    } else {
+      const distPages = path.join(ROOT, 'dist', 'pages');
+      try {
+        run(process.execPath, ['scripts/build-pages.mjs']);
+        run(process.execPath, ['scripts/check-ui-safety.mjs', 'dist/pages']);
+        const pagesArgs = ['--yes', 'wrangler', 'pages', 'deploy', 'dist/pages', `--project-name=${PAGES_PROJECT}`];
+        if (DRY_RUN) {
+          console.log(`[dry-run] npx ${pagesArgs.join(' ')}`);
+        } else {
+          run('npx', pagesArgs, { shell: IS_WIN });
+        }
+      } finally {
+        await fs.rm(distPages, { recursive: true, force: true });
+        console.log('Cleaned temporary dist/pages');
+      }
     }
   } else {
     step('5/5 Cloudflare Pages — تم التخطي (--skip-pages)');

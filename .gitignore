@@ -30,3 +30,6 @@ tests/pg-v2/results/
 supabase/functions/_shared/server/
 supabase/functions/*/deno.lock
 supabase/.temp/
+
+# Frontend production bundle staging (Cloudflare Pages)
+dist/
