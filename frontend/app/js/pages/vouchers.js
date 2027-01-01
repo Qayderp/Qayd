@@ -12,6 +12,7 @@ import { confirmDialog, openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
 import { reasonDialog } from '../components/doc-lines.js';
+import { journalSourceButton } from '../components/journal-link.js';
 import { accountingError } from '../labels.js';
 import { money } from '../format.js';
 import { today, amountText, amountNumber, milli, fromMilli, accountOptions, branchName, branchOptions, filterChips } from './accounting-common.js';
@@ -390,7 +391,9 @@ registerPage('vouchers', (container) => {
       backTo('السندات', showList),
       h('section.qd-card.qd-inv-wb', {},
         h('div.qd-inv-wbtop', {}, h('div.qd-inv-wbtitle', {}, h('b', {}, KIND[row.kind] || row.kind), h('span.qd-code', { dir: 'ltr' }, row.number), chip(STATUS, row.status)),
-          h('div.qd-inv-wbtools', {}, canReverse ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => reverse(row, note) } }, 'عكس السند') : null)),
+          h('div.qd-inv-wbtools', {},
+            journalSourceButton({ type: row.source === 'account_voucher' ? 'account_voucher' : 'payment', id: row.id }),
+            canReverse ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => reverse(row, note) } }, 'عكس السند') : null)),
         h('div.qd-inv-wbhdr', {}, info('الفرع', branchName(row.branch_id)), info('التاريخ', day(row.doc_date)), info('الطرف أو الحساب', row.party_name || row.account_name),
           info('المبلغ', amountIn(row.amount, row.currency)), info('البيان أو السبب', row.description || p?.reason || '—')),
         splits.length ? h('div.qd-table-wrap', {}, h('table.qd-table.qd-inv-lines', {},

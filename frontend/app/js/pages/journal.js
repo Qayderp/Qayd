@@ -14,6 +14,7 @@ import { toast } from '../components/toast.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
 import { reasonDialog } from '../components/doc-lines.js';
 import { withSecondFactor } from '../components/second-factor.js';
+import { sourceDocLink } from '../components/journal-link.js';
 import { accountingError } from '../labels.js';
 import { money } from '../format.js';
 import { base, today, day, loadAll, amountText, milli, fromMilli, manualBlock, accountOptions, branchName, branchOptions, filterChips } from './accounting-common.js';
@@ -313,7 +314,9 @@ registerPage('journal', (container) => {
           h('div.qd-inv-wbtitle', {}, h('b', {}, `قيد ${KIND[e.kind] || e.kind}`), h('span.qd-code', { dir: 'ltr' }, e.number),
             reversedByNumber ? h('span.qd-chip.qd-chip-danger', {}, `معكوس بـ${reversedByNumber}`) : null,
             reversesNumber ? h('span.qd-chip', {}, `يعكس ${reversesNumber}`) : null),
-          h('div.qd-inv-wbtools', {}, canReverse ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => reverse(e, note) } }, 'عكس القيد') : null)),
+          h('div.qd-inv-wbtools', {},
+            sourceDocLink(e.source_type, e.source_id),
+            canReverse ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => reverse(e, note) } }, 'عكس القيد') : null)),
         h('div.qd-inv-wbhdr', {},
           ...[['الفرع', branchName(e.branch_id)], ['التاريخ', day(e.entry_date)], ['البيان', e.description || '—'], ['السبب', e.reason || '—']]
             .map(([k, v]) => h('div.qd-inv-field', {}, h('span', {}, k), h('b', {}, v)))),

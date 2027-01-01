@@ -11,6 +11,7 @@ import { openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
 import { reasonDialog } from '../components/doc-lines.js';
+import { journalSourceButton } from '../components/journal-link.js';
 import { accountingError } from '../labels.js';
 import { money } from '../format.js';
 import { today, amountText, amountNumber, milli, fromMilli, branchName, branchOptions, filterChips } from './accounting-common.js';
@@ -136,6 +137,7 @@ registerPage('payroll', (container) => {
     if (r.status === 'draft' && hasAny(['payroll.manage'])) tools.push(btn('إلغاء المسير', () => closeRun(r, 'cancel', note)));
     if (r.status === 'approved' && hasAny(['payroll.manage'])) tools.push(btn('صرف المسير', () => pay(r), 'qd-btn-primary'));
     if (r.status === 'approved' && hasAny(['payroll.approve'])) tools.push(btn('إلغاء الاعتماد', () => closeRun(r, 'unapprove', note)));
+    if (r.status !== 'draft' && r.id) { const jBtn = journalSourceButton({ type: 'payroll_run', id: r.id }); if (jBtn) tools.push(jBtn); }
     mount(page, [backTo('المسيرات', show),
       h('section.qd-card.qd-inv-wb', {},
         h('div.qd-inv-wbtop', {}, h('div.qd-inv-wbtitle', {}, h('b', {}, `مسير ${monthLabel(r.month)}`), r.number ? h('span.qd-code', { dir: 'ltr' }, r.number) : null, chip(STATUS, r.status)),

@@ -9,6 +9,7 @@ import { list } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage, navigate } from '../router.js';
 import { openDialog, confirmDialog } from '../components/dialog.js';
+import { canViewJournal } from '../components/journal-link.js';
 import { errorBox } from '../components/form.js';
 import { toast } from '../components/toast.js';
 import { reasonDialog } from '../components/doc-lines.js';
@@ -164,7 +165,7 @@ registerPage('bank', (container) => {
           h('thead', {}, h('tr', {}, h('th'), ...['التاريخ', 'القيد', 'البيان', 'المبلغ', ''].map((x, i) => h(`th${i === 3 ? '.qd-num' : ''}`, {}, x)))),
           h('tbody', {}, ...bk.map((x) => h('tr', { 'data-book': x.id },
             h('td', {}, draft && !x.match ? pick(sel.bk, x.id) : null),
-            h('td', {}, day(x.date)), h('td.qd-code', { dir: 'ltr' }, x.number || ''), h('td', {}, x.description || ''),
+            h('td', {}, day(x.date)), h('td.qd-code', { dir: 'ltr' }, canViewJournal() && x.entry ? h('a.qd-link-btn', { href: `#/accounting/journal?entry=${x.entry}` }, x.number || 'قيد') : (x.number || '')), h('td', {}, x.description || ''),
             h('td.qd-num', {}, signed(x.amount)), h('td.qd-bank-act', {}, x.match ? matchedChip(x.match) : null))))))
           : h('p.qd-muted', {}, 'لا حركات على هذا الحساب حتى نهاية الكشف.'));
     }

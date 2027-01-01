@@ -10,6 +10,7 @@ import { confirmDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
 import { reasonDialog } from '../components/doc-lines.js';
+import { journalSourceButton } from '../components/journal-link.js';
 import { accountingError } from '../labels.js';
 import { money } from '../format.js';
 import { today, amountText, amountNumber, milli, fromMilli, branchName, branchOptions, filterChips } from './accounting-common.js';
@@ -185,7 +186,9 @@ registerPage('expenses', (container) => {
       backTo('المصروفات', showList),
       h('section.qd-card.qd-inv-wb', {},
         h('div.qd-inv-wbtop', {}, h('div.qd-inv-wbtitle', {}, h('b', {}, 'مصروف'), e.number ? h('span.qd-code', { dir: 'ltr' }, e.number) : null, chip(STATUS, e.status)),
-          h('div.qd-inv-wbtools', {}, canReverse ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => reverse(e, note) } }, 'عكس المصروف') : null)),
+          h('div.qd-inv-wbtools', {},
+            e.id ? journalSourceButton({ type: 'expense', id: e.id }) : null,
+            canReverse ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => reverse(e, note) } }, 'عكس المصروف') : null)),
         h('div.qd-inv-wbhdr', {}, info('الفرع', branchName(e.branch_id)), info('التاريخ', day(e.doc_date)), info('نوع المصروف', e.account_name || '—'),
           info('المبلغ', money(e.net)), info('الضريبة', money(e.tax || 0)), info('الإجمالي', money(e.total ?? e.net)), info('السداد', SETTLE[e.settlement]),
           e.settlement === 'credit' ? info('المورد', e.party_name || '—') : null, info('البيان', e.description)),

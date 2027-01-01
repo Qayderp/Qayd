@@ -1394,7 +1394,7 @@ registerPage('store-orders', async (container) => {
             h('strong.qd-num', {}, o.order_no),
             ' · ',
             h('span.qd-badge', { class: meta.cls }, meta.label),
-            o.reservation_no ? h('span.qd-badge', {}, `حجز قيد #${o.reservation_no}`) : null,
+            o.reservation_no ? h('a.qd-badge', { href: o.reservation_id ? `#/sales/orders?open=${o.reservation_id}` : '#/sales/orders' }, `حجز قيد #${o.reservation_no}`) : null,
           ),
           h('span.qd-muted', {}, fmtDate(o.created_at)),
         ),

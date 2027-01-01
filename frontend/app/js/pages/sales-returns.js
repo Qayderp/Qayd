@@ -12,6 +12,7 @@ import { registerPage } from '../router.js';
 import { renderTable } from '../components/table.js';
 import { openDialog, confirmDialog } from '../components/dialog.js';
 import { reauthPrompt as sharedReauthPrompt } from '../components/second-factor.js';
+import { journalEntryLink } from '../components/journal-link.js';
 import { toast } from '../components/toast.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
 import { reasonDialog } from '../components/doc-lines.js';
@@ -300,7 +301,7 @@ registerPage('sales-returns', (container) => {
     mount(page, [
       backTo('مرتجعات المبيعات', showList),
       h('div.qd-inv-head', {}, h('h1', {}, 'مرتجع مبيعات ', h('span.qd-code', { dir: 'ltr' }, r.number || ''), ' ', chip('posted'), r.late ? h('span.qd-chip.qd-chip-warn', {}, ' متأخر') : null),
-        h('div.qd-inv-wbtools', {}, ...printButtons(r))),
+        h('div.qd-inv-wbtools', {}, journalEntryLink(r.entry), ...printButtons(r))),
       h('div.qd-si-head', {}, info('التاريخ', r.date), info('القناة', `${CHANNEL[r.channel] || r.channel}${r.registerName ? ` · ${r.registerName}` : ''}`),
         info('الفاتورة الأصلية', r.invoiceNumber || 'بلا فاتورة'), info('الزبون', r.customerName || 'زبون نقدي'), info('فرع الاستلام', r.branchName),
         info('المندوب', r.repName || '—'), r.exchangeInvoice ? info('فاتورة الاستبدال', r.exchangeInvoice.number) : null, info('رحّله', r.cashier || '—'),

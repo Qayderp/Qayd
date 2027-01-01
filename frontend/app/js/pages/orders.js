@@ -261,7 +261,7 @@ registerPage('orders', (container) => {
       : !ships.length ? box('التوصيل', kv('المندوب', o.courierName || '—'), kv('رسم التوصيل', money(o.fee)), kv('يدفعه', PAYER[o.feePayer] || '—'),
         o.feePayer === 'split' ? kv('يتحمل المحل', money(o.storeShare)) : null, kv('يُسمح بفتح الطرد', o.allowOpen ? 'نعم' : 'لا'),
         h('p.qd-muted', {}, 'الشحنة تُنشأ عند «إلى التجهيز»، وما يحصّله المندوب يُحسب عندها.')) : null;
-    const invoices = (o.invoices || []).length ? box('الفواتير', ...o.invoices.map((i) => h('div.qd-or-r', {}, h('span.qd-code', { dir: 'ltr' }, i.number), h('b', {}, money(i.total)),
+    const invoices = (o.invoices || []).length ? box('الفواتير', ...o.invoices.map((i) => h('div.qd-or-r', {}, i.id ? h('a.qd-code.qd-link-btn', { dir: 'ltr', href: `#/sales/invoices?open=${i.id}` }, i.number) : h('span.qd-code', { dir: 'ltr' }, i.number), h('b', {}, money(i.total)),
       Number(i.deposit) ? h('span.qd-muted', {}, `عربون ${money(i.deposit)}`) : null, Number(i.cod) ? h('span.qd-muted', {}, `تحصيل ${money(i.cod)}`) : null))) : null;
     mount(page, [
       backTo('الطلبات والتوصيل', showBoard),

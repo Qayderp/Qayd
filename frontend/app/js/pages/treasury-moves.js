@@ -10,6 +10,7 @@ import { renderTable } from '../components/table.js';
 import { openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { reasonDialog } from '../components/doc-lines.js';
+import { journalSourceButton } from '../components/journal-link.js';
 import { money } from '../format.js';
 import { amountText, amountNumber, countNumber, filterChips } from './accounting-common.js';
 import { chip, amountIn, loadTreasuries, treasuryOptions, searchBar, query, runCommand, field, day } from './finance-common.js';
@@ -46,7 +47,7 @@ registerPage('treasury-moves', (container) => {
           m.received_amount !== null && m.received_amount !== undefined ? `عُدّ ${amountIn(m.received_amount, m.to_currency)}` : amountIn(m.amount_to, m.to_currency))) },
         { key: 'reference', label: 'المرجع', render: (m) => h('div', {}, m.reference || '', m.value_date ? h('div.qd-muted.qd-inv-sub', {}, `قيمة ${day(m.value_date)}`) : null) },
         { key: 'status', label: 'الحالة', render: (m) => h('div', {}, chip(STATUS, m.status), m.close_reason ? h('div.qd-muted.qd-inv-sub', {}, m.close_reason) : null) },
-        { key: 'act', label: '', render: (m) => (m.status === 'sent' ? actions(m) : '') },
+        { key: 'act', label: '', render: (m) => h('div.qd-inv-actions', {}, journalSourceButton({ type: m.kind === 'exchange' ? 'treasury_exchange' : 'treasury_transfer', id: m.id, label: 'القيد', cls: 'qd-link-btn' }), m.status === 'sent' ? actions(m) : null) },
       ],
       fetchPage: (after) => list(query('/treasury-moves', filters, { kind }), { after }),
       emptyTitle: 'لا حركات هنا',

@@ -8,6 +8,7 @@ import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
 import { renderTable } from '../components/table.js';
 import { confirmDialog } from '../components/dialog.js';
+import { journalSourceButton, canViewJournal } from '../components/journal-link.js';
 import { toast } from '../components/toast.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
 import { accountingError } from '../labels.js';
@@ -174,7 +175,7 @@ registerPage('opening-balances', (container) => {
       h('section.qd-card.qd-inv-wb', {},
         h('div.qd-inv-wbtop', {},
           h('div.qd-inv-wbtitle', {}, h('b', {}, 'مستند أرصدة افتتاحية'), chip(doc.status)),
-          h('div.qd-inv-wbtools', {}, ...(ro ? [] : [
+          h('div.qd-inv-wbtools', {}, ...(ro ? [doc.status === 'posted' && doc.id ? (journalSourceButton({ type: 'opening_draft', id: doc.id }) || (canViewJournal() ? h('a.qd-btn-secondary', { href: '#/accounting/journal' }, 'دفتر القيود') : null)) : null] : [
             doc.id ? h('button.qd-btn-secondary', { type: 'button', disabled: busy, on: { click: remove } }, 'حذف المسودة') : null,
             h('button.qd-btn-secondary', { type: 'button', disabled: busy, on: { click: () => save() } }, 'حفظ كمسودة'), bar.post]))),
         h('div.qd-inv-wbhdr', {},

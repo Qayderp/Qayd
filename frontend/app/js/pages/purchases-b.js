@@ -12,6 +12,7 @@ import { openDialog, confirmDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
 import { withSecondFactor } from '../components/second-factor.js';
+import { journalSourceButton } from '../components/journal-link.js';
 import { reasonDialog } from '../components/doc-lines.js';
 import { pickItems } from '../components/item-picker.js';
 import { accountingError } from '../labels.js';
@@ -396,6 +397,7 @@ registerPage('purchase-receipts', (container) => {
             doc.orderNumber ? h('span.qd-chip', {}, `من أمر ${doc.orderNumber}`) : null),
           h('div.qd-pi-tools', {},
             doc.order ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => { window.location.hash = `#/purchases/orders?open=${doc.order}`; } } }, 'فتح أمر الشراء') : null,
+            doc.id && doc.status !== 'draft' ? journalSourceButton({ type: 'purchase_receipt', id: doc.id }) : null,
             menuButton(h('span', {}, icon('printer', { size: 16 }), ' طباعة ▾'), printItems, { aria: 'طباعة' }),
             doc.lines.length ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => { labelHandoff.items = doc.lines.map((l) => ({ id: l.variant, name: l.name, barcode: l.barcode || l.sku || '', sku: l.sku || '', unit: l.unit || '', price: l.price ?? null, copies: Math.max(1, Math.round(Number(l.qty) || 1)) })); window.location.hash = '#/inventory/labels'; } } }, 'ملصقات الباركود') : null,
             ...actions)),
@@ -615,6 +617,7 @@ registerPage('landed-costs', (container) => {
         h('div.qd-pi-bar', {},
           h('div.qd-pi-ttl', {}, h('b', {}, 'سند تكاليف إضافية'), chip(ST_DOC, doc.status), doc.number ? h('span.qd-code', { dir: 'ltr' }, doc.number) : null),
           h('div.qd-pi-tools', {},
+            doc.id && doc.status !== 'draft' ? journalSourceButton({ type: 'landed_cost', id: doc.id }) : null,
             menuButton(h('span', {}, icon('printer', { size: 16 }), ' طباعة ▾'), printItems, { aria: 'طباعة' }),
             ...actions)),
         h('div.qd-pi-hdr', {},
@@ -871,6 +874,7 @@ registerPage('purchase-returns', (container) => {
             doc.invoiceNumber ? h('span.qd-chip', {}, `من فاتورة ${doc.invoiceNumber}`) : null),
           h('div.qd-pi-tools', {},
             h('button.qd-btn-secondary', { type: 'button', on: { click: () => { window.location.hash = `#/purchases/invoices?open=${doc.invoice}`; } } }, 'فتح الفاتورة الأصلية'),
+            doc.id && doc.status !== 'draft' ? journalSourceButton({ type: 'purchase_return', id: doc.id }) : null,
             menuButton(h('span', {}, icon('printer', { size: 16 }), ' طباعة ▾'), printItems, { aria: 'طباعة' }),
             ...actions)),
         h('div.qd-pi-hdr', {},

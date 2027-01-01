@@ -8,6 +8,7 @@ import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
 import { renderTable } from '../components/table.js';
 import { openDialog, confirmDialog } from '../components/dialog.js';
+import { journalEntryLink, canViewJournal } from '../components/journal-link.js';
 import { toast } from '../components/toast.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
 import { icon } from '../icons.js';
@@ -128,7 +129,7 @@ registerPage('opening', (container) => {
       field('الحساب المقابل', h('input', { value: 'حقوق ملكية افتتاحية', disabled: true })),
       field('ملاحظة', h('input', { value: doc.note, maxlength: 300, placeholder: 'بيان أو مرجع', disabled: ro, on: { input: (e) => { doc.note = e.target.value; touch(); } } })));
 
-    const tools = ro ? [] : [
+    const tools = ro ? [doc.status === 'posted' && doc.journal?.[0]?.id ? journalEntryLink(doc.journal[0].id) : null] : [
       doc.id && doc.status === 'draft' ? h('button.qd-btn-secondary', { type: 'button', disabled: busy, on: { click: remove } }, 'حذف المسودة') : null,
       h('button.qd-btn-secondary', { type: 'button', disabled: busy, on: { click: () => save() } }, 'حفظ كمسودة'),
       h('button.qd-btn-primary', { type: 'button', disabled: busy || bad > 0 || !doc.lines.length, 'data-post': '1', on: { click: post } }, 'ترحيل (F9)'),
@@ -160,7 +161,7 @@ registerPage('opening', (container) => {
   function journalView(T) {
     if (doc.status === 'posted' && doc.journal.length) {
       return h('div.qd-inv-je', {}, ...doc.journal.map((je) => h('div', {},
-        h('p', {}, h('span.qd-code', { dir: 'ltr' }, je.number), ' · ', dateOnly(je.date)),
+        h('p', {}, canViewJournal() && je.id ? h('a.qd-link-btn', { href: `#/accounting/journal?entry=${je.id}`, dir: 'ltr' }, je.number) : h('span.qd-code', { dir: 'ltr' }, je.number), ' · ', dateOnly(je.date)),
         h('table.qd-table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'الحساب'), h('th', {}, 'مدين'), h('th', {}, 'دائن'))),
           h('tbody', {}, ...(je.lines || []).map((l) => h('tr', {}, h('td', {}, h('span.qd-code', { dir: 'ltr' }, l.code), ' ', l.account),
             h('td', {}, Number(l.amount) > 0 ? money(l.amount) : '—'), h('td', {}, Number(l.amount) < 0 ? money(-Number(l.amount)) : '—')))))),

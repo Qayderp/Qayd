@@ -7,6 +7,7 @@ import { list, command } from '../api.js';
 import { getState, hasAny } from '../state.js';
 import { registerPage } from '../router.js';
 import { openDialog } from '../components/dialog.js';
+import { journalSourceButton } from '../components/journal-link.js';
 import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
 import { accountingError } from '../labels.js';
@@ -114,8 +115,9 @@ registerPage('cheques', (container) => {
   }
 
   function actionButtons(ch) {
-    if (!canWrite) return '—';
-    const btns = [];
+    const jeBtn = journalSourceButton({ type: 'cheque', id: ch.id, label: 'القيد', cls: 'qd-chq-btn' });
+    if (!canWrite) return jeBtn ? h('div.qd-chq-actions', {}, jeBtn) : '—';
+    const btns = jeBtn ? [jeBtn] : [];
     const mk = (lbl, act, cls = '') => h(`button.qd-chq-btn${cls ? `.${cls}` : ''}`, {
       type: 'button',
       on: { click: () => openActionDialog(ch, act) },

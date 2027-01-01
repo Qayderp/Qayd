@@ -8,6 +8,7 @@ import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
 import { renderTable } from '../components/table.js';
 import { openDialog, confirmDialog } from '../components/dialog.js';
+import { journalSourceButton } from '../components/journal-link.js';
 import { toast } from '../components/toast.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
 import { dateOnly } from '../format.js';
@@ -158,6 +159,7 @@ registerPage('transfers', (container) => {
       (s === 'transit' || s === 'partial') && canReceive ? b('استلام', receive, { primary: true }) : null,
       (s === 'transit' || s === 'partial') && canReceive ? b('إقفال بفقد الباقي', closeLost, { danger: true }) : null,
       (s === 'pending' || s === 'approved') && canCreate ? b('إلغاء الفاتورة', cancel, { danger: true }) : null,
+      ['transit', 'partial', 'received', 'closed'].includes(s) && doc.id ? journalSourceButton({ type: 'stock_document', id: doc.dispatch_doc_id || doc.id }) : null,
     ];
   }
 

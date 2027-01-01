@@ -8,6 +8,7 @@ import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
 import { renderTable } from '../components/table.js';
 import { openDialog } from '../components/dialog.js';
+import { journalSourceButton } from '../components/journal-link.js';
 import { toast } from '../components/toast.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
 import { pickItems } from '../components/item-picker.js';
@@ -457,6 +458,7 @@ registerPage('counts', (container) => {
             !ses.blind && open ? b(selfBlind ? 'كشف المتوقع والفروق' : 'إخفاء المتوقع (عدّ أعمى)', () => { selfBlind = !selfBlind; paint(); }) : null,
             b('طباعة محضر A4', () => printAuditReport(showExp)),
             b('تصدير CSV', () => exportCsv(showExp)),
+            !open && (ses.head?.document_id || ses.head?.id || ses.id) ? journalSourceButton({ type: 'stock_document', id: ses.head?.document_id || ses.head?.id || ses.id }) : null,
             ...(open ? [
               tools.save,
               canCount && ses.scope === 'warehouse' ? b('+ صنف وجدته', addFound) : null,
