@@ -56,12 +56,18 @@ const KIND_PREFIX = {
   sales: 'S',
   purchase: 'P',
   return: 'R',
+  transfer: 'T',
+  opening: 'O',
+  purchase_return: 'PR',
 };
 
 const KIND_LABEL = {
   sales: 'فاتورة بيع',
   purchase: 'فاتورة شراء',
   return: 'مرتجع مبيعات',
+  transfer: 'فاتورة مناقلة',
+  opening: 'بضاعة أول المدة',
+  purchase_return: 'مرتجع مشتريات',
 };
 
 export function makeDraftRef(kind, serverId = null) {

@@ -22,6 +22,7 @@ import { printPurchaseDoc, printMenuItems } from '../print-doc.js';
 import { labelHandoff } from './barcode-labels.js';
 import { base, loadWarehouses, loadAll, today, qty, num } from './inventory-common.js';
 import { searchBar, query, treasuryOptions } from './finance-common.js';
+import { makeDraftRef, getLocalDraft, saveLocalDraft, setDraftMinimized, clearLocalDraft, consumePendingResume, getResumeParam, enterDocFocus, exitDocFocus, docWindowControls } from '../components/doc-workspace.js';
 
 const round3 = (n) => Math.round(n * 1000) / 1000;
 const fin = (n) => Number.isFinite(n);
@@ -755,6 +756,8 @@ registerPage('purchase-returns', (container) => {
   const msg = h('div');
   let postedInvoices = [];
   let doc = null; let busy = false;
+  let localRestored = false;
+  const draftKey = (id) => (id ? `purchase_return:${id}` : 'purchase_return:new');
   mount(container, page);
 
   async function lookups() {
@@ -764,6 +767,8 @@ registerPage('purchase-returns', (container) => {
 
   function showList() {
     doc = null;
+    localRestored = false;
+    exitDocFocus();
     const tableBox = h('div');
     const chips = h('div.qd-inv-filters', {}, ...[['', 'الكل'], ['draft', 'مسودات'], ['posted', 'مُرحَّلة'], ['reversed', 'معكوسة']].map(([k, l]) =>
       h(`button.qd-inv-fchip${filters.status === k ? '.qd-on' : ''}`, { type: 'button', on: { click: () => { filters.status = k; showList(); } } }, l)));
@@ -808,39 +813,160 @@ registerPage('purchase-returns', (container) => {
     if (invId) openDoc(null, { fromInvoiceId: invId });
   }
 
-  async function openDoc(id, { fromInvoiceId = null } = {}) {
+  function serializeDoc() {
+    if (!doc || doc.status !== 'draft') return null;
+    return {
+      id: doc.id, version: doc.version, invoice: doc.invoice, invoiceNumber: doc.invoiceNumber,
+      supplierName: doc.supplierName, currency: doc.currency, rate: doc.rate,
+      date: doc.date, reason: doc.reason, note: doc.note,
+      lines: doc.lines.map((l) => ({
+        invoice_line_no: l.invoice_line_no, name: l.name, label: l.label, unitName: l.unitName,
+        maxQty: l.maxQty, qty: l.qty, price: l.price, taxUnit: l.taxUnit,
+      })),
+    };
+  }
+
+  function hydrateLocal(saved) {
+    const s = saved?.data;
+    if (!s) return null;
+    return {
+      id: s.id || null, version: s.version ?? null, status: 'draft', number: null,
+      draftRef: saved.draftRef || makeDraftRef('purchase_return', s.id),
+      invoice: s.invoice || null, invoiceNumber: s.invoiceNumber || '',
+      supplierName: s.supplierName || '', currency: s.currency || 'LYD', rate: Number(s.rate || 1),
+      date: s.date || today(), reason: s.reason || '', note: s.note || '', dirty: true,
+      lines: (s.lines || []).map((l) => ({
+        ...l, maxQty: Number(l.maxQty || 0), qty: Number(l.qty || 0),
+        price: Number(l.price || 0), taxUnit: Number(l.taxUnit || 0),
+      })),
+    };
+  }
+
+  function persistLocal(minimized) {
+    if (!doc || doc.status !== 'draft') return;
+    const key = draftKey(doc.id);
+    if (!doc.draftRef) doc.draftRef = makeDraftRef('purchase_return', doc.id);
+    const active = doc.lines.filter((l) => l.qty > 0);
+    const tot = round3(active.reduce((a, l) => a + round3(l.qty * l.price) + round3(l.qty * l.taxUnit), 0));
+    const sup = doc.supplierName || doc.invoiceNumber || 'مرتجع مشتريات';
+    const summary = `${sup}${active.length ? ` · ${money(tot)} ${curName(doc.currency)}` : ''}`;
+    saveLocalDraft({
+      key, kind: 'purchase_return', route: '#/purchases/returns', draftRef: doc.draftRef,
+      summary, data: serializeDoc(), ...(minimized !== undefined ? { minimized } : {}),
+    });
+  }
+
+  const touch = () => {
+    if (!doc || doc.status !== 'draft') return;
+    doc.dirty = true;
+    persistLocal();
+  };
+
+  function minimizeDoc() {
+    if (!doc || doc.status !== 'draft') { showList(); return; }
+    persistLocal(true);
+    toast('صُغّر مرتجع المشتريات إلى الشريط السفلي — يمكنك الرجوع له في أي وقت.');
+    showList();
+  }
+
+  async function closeDoc() {
+    if (doc?.status === 'draft' && doc.dirty) {
+      const ok = await confirmDialog({
+        title: 'إغلاق مرتجع المشتريات',
+        message: 'المسودة محفوظة تلقائياً على هذا الجهاز. هل تريد إغلاقها الآن (يمكنك تصغيرها بدلاً من الإغلاق)?',
+        confirmLabel: 'إغلاق',
+      });
+      if (!ok) return;
+    }
+    showList();
+  }
+
+  function discardLocal() {
+    if (!doc) return;
+    const existingId = doc.id;
+    const invId = doc.invoice;
+    clearLocalDraft(draftKey(existingId));
+    localRestored = false;
+    if (existingId) {
+      openDoc(existingId, { skipLocal: true });
+      toast('تم تجاهل التعديلات المحلية واسترجاع المسودة المحفوظة.');
+    } else if (invId) {
+      openDoc(null, { fromInvoiceId: invId, skipLocal: true });
+      toast('تم مسح المسودة المحلية.');
+    } else {
+      showList();
+      toast('تم مسح المسودة المحلية.');
+    }
+  }
+
+  async function openDoc(id, { fromInvoiceId = null, skipLocal = false, resumeLocal = false } = {}) {
     mount(page, skeleton(5));
+    localRestored = false;
+    const key = draftKey(id);
+    const saved = skipLocal ? null : getLocalDraft(key);
     try {
-      await lookups();
+      await lookups().catch(() => {});
       if (id) {
-        const d = await list(`${base()}/purchase-returns/${id}`);
-        doc = {
-          id: d.id, version: d.version, status: d.status, number: d.number, invoice: d.invoice_id, invoiceNumber: d.invoice_number,
-          supplierName: d.supplier_name, currency: d.currency || 'LYD', rate: Number(d.rate || 1),
-          date: String(d.doc_date).slice(0, 10), reason: d.reason || '', note: d.note || '',
-          goodsTx: d.goods_tx, taxTx: d.tax_tx, totalTx: d.total_tx,
-          lines: (d.lines || []).map((l) => ({
-            invoice_line_no: l.invoice_line_no, name: l.product_name, label: l.label, unitName: l.unit_name || l.base_unit,
-            maxQty: Number(l.qty), qty: Number(l.qty), price: Number(l.price || 0), taxUnit: Number(l.qty) > 0 ? Number(l.tax || 0) / Number(l.qty) : 0,
-          })),
-        };
+        try {
+          const d = await list(`${base()}/purchase-returns/${id}`);
+          doc = {
+            id: d.id, version: d.version, status: d.status, number: d.number,
+            draftRef: d.status === 'draft' ? makeDraftRef('purchase_return', d.id) : null,
+            invoice: d.invoice_id, invoiceNumber: d.invoice_number,
+            supplierName: d.supplier_name, currency: d.currency || 'LYD', rate: Number(d.rate || 1),
+            date: String(d.doc_date).slice(0, 10), reason: d.reason || '', note: d.note || '', dirty: false,
+            goodsTx: d.goods_tx, taxTx: d.tax_tx, totalTx: d.total_tx,
+            lines: (d.lines || []).map((l) => ({
+              invoice_line_no: l.invoice_line_no, name: l.product_name, label: l.label, unitName: l.unit_name || l.base_unit,
+              maxQty: Number(l.qty), qty: Number(l.qty), price: Number(l.price || 0), taxUnit: Number(l.qty) > 0 ? Number(l.tax || 0) / Number(l.qty) : 0,
+            })),
+          };
+          if (saved?.data && doc.status === 'draft') {
+            doc = { ...doc, ...hydrateLocal(saved) };
+            localRestored = true;
+            setDraftMinimized(key, false);
+          }
+        } catch (err) {
+          if (saved?.data) {
+            doc = hydrateLocal(saved);
+            localRestored = true;
+            setDraftMinimized(key, false);
+          } else {
+            throw err;
+          }
+        }
+      } else if (resumeLocal && saved?.data) {
+        doc = hydrateLocal(saved);
+        localRestored = true;
+        setDraftMinimized(key, false);
       } else if (fromInvoiceId) {
-        const inv = await list(`${base()}/purchase-invoices/${fromInvoiceId}`);
-        doc = {
-          id: null, version: null, status: 'draft', number: null, invoice: inv.id, invoiceNumber: inv.number,
-          supplierName: inv.supplier_name, currency: inv.currency || 'LYD', rate: Number(inv.rate || 1),
-          date: today(), reason: '', note: '',
-          lines: (inv.lines || []).map((l, idx) => {
-            const rem = round3(Number(l.qty || 0) - Number(l.returned_qty || 0));
-            return {
-              invoice_line_no: l.line_no || idx + 1, name: l.product_name, label: l.label, unitName: l.unit_name || l.base_unit,
-              maxQty: rem, qty: rem > 0 ? rem : 0, price: Number(l.qty) > 0 ? round3(Number(l.net || 0) / Number(l.qty)) : Number(l.price || 0),
-              taxUnit: Number(l.qty) > 0 ? Number(l.tax || 0) / Number(l.qty) : 0,
-            };
-          }).filter((x) => x.maxQty > 0),
-        };
+        if (saved?.data && saved.data.invoice === fromInvoiceId) {
+          doc = hydrateLocal(saved);
+          localRestored = true;
+          setDraftMinimized(key, false);
+        } else {
+          const inv = await list(`${base()}/purchase-invoices/${fromInvoiceId}`);
+          doc = {
+            id: null, version: null, status: 'draft', number: null, draftRef: makeDraftRef('purchase_return'),
+            invoice: inv.id, invoiceNumber: inv.number,
+            supplierName: inv.supplier_name, currency: inv.currency || 'LYD', rate: Number(inv.rate || 1),
+            date: today(), reason: '', note: '', dirty: false,
+            lines: (inv.lines || []).map((l, idx) => {
+              const rem = round3(Number(l.qty || 0) - Number(l.returned_qty || 0));
+              return {
+                invoice_line_no: l.line_no || idx + 1, name: l.product_name, label: l.label, unitName: l.unit_name || l.base_unit,
+                maxQty: rem, qty: rem > 0 ? rem : 0, price: Number(l.qty) > 0 ? round3(Number(l.net || 0) / Number(l.qty)) : Number(l.price || 0),
+                taxUnit: Number(l.qty) > 0 ? Number(l.tax || 0) / Number(l.qty) : 0,
+              };
+            }).filter((x) => x.maxQty > 0),
+          };
+        }
+      } else {
+        showList();
+        return;
       }
-    } catch (err) { mount(page, [h('button.qd-link-btn', { type: 'button', on: { click: showList } }, '‹ مرتجع المشتريات'), errorBox(err.message)]); return; }
+    } catch (err) { exitDocFocus(); mount(page, [h('button.qd-link-btn.qd-inv-back', { type: 'button', on: { click: showList } }, '‹ مرتجع المشتريات'), errorBox(err.message)]); return; }
+    enterDocFocus();
     mount(msg, []);
     paint();
   }
@@ -859,28 +985,39 @@ registerPage('purchase-returns', (container) => {
     if (doc.status === 'draft' && canEdit) {
       if (doc.id) actions.push(h('button.qd-btn-danger.qd-pi-sec', { type: 'button', disabled: busy, on: { click: remove } }, 'حذف'));
       actions.push(h('button.qd-btn-secondary', { type: 'button', disabled: busy, on: { click: save } }, 'حفظ'));
-      if (canPost) actions.push(h('button.qd-btn-primary', { type: 'button', disabled: busy || !activeLines.length || doc.reason.trim().length < 3, on: { click: post } }, 'ترحيل المرتجع'));
+      if (canPost) actions.push(h('button.qd-btn-primary', { type: 'button', 'data-pr-post': '1', disabled: busy || !activeLines.length || doc.reason.trim().length < 3, on: { click: post } }, 'ترحيل المرتجع'));
       else actions.push(h('span.qd-muted.qd-inv-sub', {}, 'مسودة لأمين المخزن: يرحّلها مسؤول المشتريات أو المحاسب.'));
     } else if (doc.status === 'posted' && canPost) {
       actions.push(h('button.qd-btn-danger', { type: 'button', disabled: busy, on: { click: reverse } }, 'عكس المرتجع'));
     }
 
     mount(page, [
-      h('button.qd-link-btn.qd-inv-back', { type: 'button', on: { click: showList } }, '‹ مرتجع المشتريات'),
       h('section.qd-card.qd-inv-wb.qd-pi-wb', {},
         h('div.qd-pi-bar', {},
-          h('div.qd-pi-ttl', {}, h('b', {}, 'مرتجع مشتريات'), chip(ST_DOC, doc.status),
-            doc.number ? h('span.qd-code', { dir: 'ltr' }, doc.number) : null,
-            doc.invoiceNumber ? h('span.qd-chip', {}, `من فاتورة ${doc.invoiceNumber}`) : null),
+          h('div.qd-pi-ttl', {},
+            h('button.qd-link-btn.qd-doc-back', { type: 'button', on: { click: closeDoc } }, '‹ مرتجع المشتريات'),
+            h('b', {}, 'مرتجع مشتريات'), chip(ST_DOC, doc.status),
+            doc.number ? h('span.qd-code', { dir: 'ltr' }, doc.number) : (doc.draftRef ? h('span.qd-doc-ref', {}, doc.draftRef) : null),
+            doc.invoiceNumber ? h('span.qd-chip', {}, `من فاتورة ${doc.invoiceNumber}`) : null,
+            doc.status === 'draft' && (doc.dirty || localRestored) ? h('span.qd-doc-saved-tag', {}, 'محفوظة محلياً') : null),
           h('div.qd-pi-tools', {},
             h('button.qd-btn-secondary', { type: 'button', on: { click: () => { window.location.hash = `#/purchases/invoices?open=${doc.invoice}`; } } }, 'فتح الفاتورة الأصلية'),
             doc.id && doc.status !== 'draft' ? journalSourceButton({ type: 'purchase_return', id: doc.id }) : null,
             menuButton(h('span', {}, icon('printer', { size: 16 }), ' طباعة ▾'), printItems, { aria: 'طباعة' }),
-            ...actions)),
-        h('div.qd-pi-hdr', {},
+            ...actions,
+            docWindowControls({ onMinimize: minimizeDoc, onClose: closeDoc, canMinimize: doc.status === 'draft' && canEdit }))),
+        localRestored && doc.status === 'draft' ? h('div.qd-doc-local-banner', {},
+          h('span', {}, 'تم استرجاع مسودتك المحفوظة محلياً تلقائياً (حتى بعد إغلاق المتصفح أو انقطاع الإنترنت).'),
+          h('button.qd-link-btn', { type: 'button', on: { click: discardLocal } }, doc.id ? 'تجاهل التعديلات المحلية' : 'مسح والبدء من جديد')) : null,
+        h('div.qd-si-hdr', {},
           field('المورد', h('input', { value: doc.supplierName || '—', disabled: true })),
-          field('التاريخ', h('input', { type: 'date', value: doc.date, disabled: ro, on: { change: (e) => { doc.date = e.target.value; } } })),
-          field('سبب الإرجاع *', h('input', { value: doc.reason, maxlength: 300, disabled: ro, placeholder: 'عيب تصنيعي، خطأ في التوريد...', 'aria-label': 'سبب الإرجاع', on: { input: (e) => { doc.reason = e.target.value; paint(); } } })),
+          field('التاريخ', h('input', { type: 'date', value: doc.date, disabled: ro, on: { change: (e) => { doc.date = e.target.value; touch(); } } })),
+          field('سبب الإرجاع *', h('input', { value: doc.reason, maxlength: 300, disabled: ro, placeholder: 'عيب تصنيعي، خطأ في التوريد...', 'aria-label': 'سبب الإرجاع', on: { input: (e) => {
+            doc.reason = e.target.value;
+            touch();
+            const postBtn = page.querySelector('[data-pr-post]');
+            if (postBtn) postBtn.disabled = busy || !doc.lines.some((x) => x.qty > 0) || doc.reason.trim().length < 3;
+          } } })),
           field('العملة والصرف', h('input', { value: `${curName(doc.currency)} · ${doc.rate}`, disabled: true, dir: 'ltr' }))),
         h('div.qd-pi-tabbody', {},
           h('div.qd-table-wrap', {}, h('table.qd-table.qd-inv-lines', {},
@@ -889,7 +1026,7 @@ registerPage('purchase-returns', (container) => {
               h('td', {}, String(i + 1)),
               h('td', {}, l.label ? `${l.name} — ${l.label}` : l.name),
               h('td', {}, `${qty(l.maxQty)} ${l.unitName}`),
-              h('td', {}, ro ? qty(l.qty) : h('input.qd-inv-num', { inputmode: 'decimal', dir: 'ltr', value: String(l.qty), 'aria-label': 'الكمية المرتجعة', on: { change: (e) => { l.qty = Math.max(0, num(e.target.value) || 0); paint(); } } })),
+              h('td', {}, ro ? qty(l.qty) : h('input.qd-inv-num', { inputmode: 'decimal', dir: 'ltr', value: String(l.qty), 'aria-label': 'الكمية المرتجعة', on: { change: (e) => { l.qty = Math.max(0, num(e.target.value) || 0); touch(); paint(); } } })),
               h('td', {}, money(l.price)),
               h('td', {}, h('b', {}, money(round3(l.qty * l.price))))))))),
           h('div.qd-inv-je', {}, h('h3', {}, 'معاينة القيد المحاسبي'),
@@ -913,7 +1050,15 @@ registerPage('purchase-returns', (container) => {
       lines: doc.lines.filter((l) => l.qty > 0).map((l) => ({ invoice_line_no: l.invoice_line_no, qty: l.qty })),
     }, { id: doc.id || 'new', onRetrySuccess: () => showList() });
     busy = false;
-    if (res && !res.error) { doc.id = res.id; doc.version = res.version ?? (doc.version || 0) + 1; toast('حُفظ المرتجع.', { kind: 'success' }); }
+    if (res && !res.error) {
+      const oldKey = draftKey(doc.id);
+      doc.id = res.id; doc.version = res.version ?? (doc.version || 0) + 1; doc.dirty = false;
+      doc.draftRef = makeDraftRef('purchase_return', doc.id);
+      clearLocalDraft(oldKey);
+      clearLocalDraft(draftKey(doc.id));
+      localRestored = false;
+      toast('حُفظ المرتجع.', { kind: 'success' });
+    }
     paint();
     return Boolean(res && !res.error);
   }
@@ -924,7 +1069,7 @@ registerPage('purchase-returns', (container) => {
     busy = true; paint();
     const res = await execCmd(msg, 'purchase_returns.post', { return: doc.id, version: doc.version }, { id: doc.id });
     busy = false;
-    if (res && !res.error) { toast('رُحّل المرتجع.', { kind: 'success' }); openDoc(doc.id); } else paint();
+    if (res && !res.error) { clearLocalDraft(draftKey(doc.id)); clearLocalDraft('purchase_return:new'); localRestored = false; toast('رُحّل المرتجع.', { kind: 'success' }); openDoc(doc.id, { skipLocal: true }); } else paint();
   }
 
   async function reverse() {
@@ -941,7 +1086,7 @@ registerPage('purchase-returns', (container) => {
     busy = true; paint();
     const res = await execCmd(msg, 'purchase_returns.delete', { return: doc.id, version: doc.version }, { id: doc.id });
     busy = false;
-    if (res && !res.error) { toast('حُذفت المسودة.'); showList(); } else paint();
+    if (res && !res.error) { clearLocalDraft(draftKey(doc.id)); toast('حُذفت المسودة.'); showList(); } else paint();
   }
 
   function doPrint(kind, goods, tax, total) {
@@ -956,7 +1101,12 @@ registerPage('purchase-returns', (container) => {
   }
 
   const qs = hashParams();
-  if (qs.get('open')) openDoc(qs.get('open'));
+  const resumeKey = consumePendingResume('purchase_return')?.key || getResumeParam();
+  if (resumeKey && resumeKey.startsWith('purchase_return:')) {
+    const rid = resumeKey.slice('purchase_return:'.length);
+    if (rid === 'new') openDoc(null, { resumeLocal: true });
+    else openDoc(rid);
+  } else if (qs.get('open')) openDoc(qs.get('open'));
   else if (qs.get('invoice')) openDoc(null, { fromInvoiceId: qs.get('invoice') });
   else showList();
 });

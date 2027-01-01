@@ -15,6 +15,7 @@ import { icon } from '../icons.js';
 import { money, dateOnly } from '../format.js';
 import { base, loadWarehouses, sellable, today, qty, num, trackingChip } from './inventory-common.js';
 import { pickItems } from '../components/item-picker.js';
+import { makeDraftRef, getLocalDraft, saveLocalDraft, setDraftMinimized, clearLocalDraft, consumePendingResume, getResumeParam, enterDocFocus, exitDocFocus, docWindowControls } from '../components/doc-workspace.js';
 
 const STATUS = { draft: ['مسودة', 'qd-chip-warn'], posted: ['مُرحَّلة', 'qd-chip-success'] };
 const statusChip = (s) => h(`span.qd-chip.${STATUS[s]?.[1] || ''}`, {}, STATUS[s]?.[0] || s);
@@ -36,11 +37,15 @@ registerPage('opening', (container) => {
   let filter = '';
   let warehouses = [];
   let doc = null; // شاشة العمل الحالية
+  let localRestored = false;
+  const draftKey = (id) => (id ? `opening:${id}` : 'opening:new');
   mount(container, page);
 
   // ——— القائمة ———
   function showList() {
     doc = null;
+    localRestored = false;
+    exitDocFocus();
     const tableBox = h('div');
     const chips = h('div.qd-inv-filters', {}, ...[['', 'الكل'], ['draft', 'المسودات'], ['posted', 'المُرحَّلة']].map(([k, l]) => h(`button.qd-inv-fchip${filter === k ? '.qd-on' : ''}`, {
       type: 'button', 'aria-pressed': filter === k ? 'true' : 'false', on: { click: () => { filter = k; showList(); } },
@@ -72,47 +77,150 @@ registerPage('opening', (container) => {
     });
   }
 
-  // ——— شاشة العمل ———
-  async function openDoc(id) {
-    mount(page, skeleton(5));
-    try {
-      if (!warehouses.length) warehouses = (await loadWarehouses()).filter(sellable);
-      if (id) {
-        const d = await list(`${base()}/opening-stock/${id}`);
-        doc = {
-          id: d.id, version: d.version, status: d.status, number: d.number, warehouse: d.warehouse_id, date: String(d.doc_date).slice(0, 10),
-          note: d.note || '', journal: d.journal || [], updated: d.updated_at, dirty: false,
-          lines: (d.lines || []).map((l) => ({
-            variant: l.variant, unit: l.unit || null, qty: Number(l.qty), cost: l.cost == null ? NaN : Number(l.cost),
-            lots: (l.lots || []).map((x) => ({ lot_no: x.lot_no, expiry: x.expiry || '', qty: Number(x.qty) })), serials: l.serials || [],
-            name: l.name, code: l.code, label: l.label, baseUnit: l.baseUnit, unitName: l.unitName, factor: Number(l.factor) || 1,
-            tracking: l.tracking, expiry: Boolean(l.expiry), units: l.units || [],
-          })),
-        };
-      } else {
-        doc = { id: null, version: null, status: 'draft', number: null, warehouse: warehouses[0]?.id || '', date: today(), note: '', journal: [], lines: [], dirty: false };
-      }
-    } catch (err) {
-      mount(page, [backButton(), errorBox(err.message)]);
-      return;
-    }
-    tab = 'lines';
-    paint();
-  }
-
   let tab = 'lines';
   let busy = false;
   const msg = h('div');
 
-  function backButton() {
-    return h('button.qd-link-btn.qd-inv-back', { type: 'button', on: { click: async () => {
-      if (doc?.dirty && !(await confirmDialog({ title: 'تغييرات غير محفوظة', message: 'ستُفقد التغييرات منذ آخر حفظ.', confirmLabel: 'خروج بلا حفظ', danger: true }))) return;
-      showList();
-    } } }, '‹ فواتير أول المدة');
+  const total = () => round3(doc.lines.reduce((a, l) => a + lineTotal(l), 0));
+
+  function serializeDoc() {
+    if (!doc || doc.status !== 'draft') return null;
+    return {
+      id: doc.id, version: doc.version, warehouse: doc.warehouse,
+      warehouseName: warehouses.find((w) => w.id === doc.warehouse)?.name || doc.warehouseName || '',
+      date: doc.date, note: doc.note,
+      lines: doc.lines.map((l) => ({
+        variant: l.variant, unit: l.unit || null, qty: l.qty, cost: Number.isFinite(l.cost) ? l.cost : null,
+        lots: (l.lots || []).map((x) => ({ lot_no: x.lot_no, expiry: x.expiry || '', qty: x.qty })),
+        serials: l.serials || [], name: l.name, code: l.code, label: l.label,
+        baseUnit: l.baseUnit, unitName: l.unitName, factor: l.factor || 1,
+        tracking: l.tracking || 'none', expiry: Boolean(l.expiry), units: l.units || [],
+      })),
+    };
   }
 
-  const total = () => round3(doc.lines.reduce((a, l) => a + lineTotal(l), 0));
-  const touch = () => { doc.dirty = true; };
+  function hydrateLocal(saved) {
+    const s = saved?.data;
+    if (!s) return null;
+    return {
+      id: s.id || null, version: s.version ?? null, status: 'draft', number: null,
+      draftRef: saved.draftRef || makeDraftRef('opening', s.id),
+      warehouse: s.warehouse || warehouses[0]?.id || '',
+      warehouseName: s.warehouseName || '',
+      date: s.date || today(), note: s.note || '', journal: [], dirty: true,
+      lines: (s.lines || []).map((l) => ({
+        ...l, qty: Number(l.qty) || 1, cost: l.cost == null ? NaN : Number(l.cost),
+        factor: Number(l.factor) || 1,
+        lots: Array.isArray(l.lots) ? l.lots : [],
+        serials: Array.isArray(l.serials) ? l.serials : [],
+        units: Array.isArray(l.units) ? l.units : [],
+      })),
+    };
+  }
+
+  function persistLocal(minimized) {
+    if (!doc || doc.status !== 'draft') return;
+    const key = draftKey(doc.id);
+    if (!doc.draftRef) doc.draftRef = makeDraftRef('opening', doc.id);
+    const whN = warehouses.find((w) => w.id === doc.warehouse)?.name || doc.warehouseName || 'المخزن';
+    const T = total();
+    const summary = `${whN}${doc.lines.length ? ` · ${doc.lines.length} أصناف · ${money(T)} د.ل` : ''}`;
+    saveLocalDraft({
+      key, kind: 'opening', route: '#/inventory/opening', draftRef: doc.draftRef,
+      summary, data: serializeDoc(), ...(minimized !== undefined ? { minimized } : {}),
+    });
+  }
+
+  function minimizeDoc() {
+    if (!doc || doc.status !== 'draft') { showList(); return; }
+    persistLocal(true);
+    toast('صُغّرت فاتورة أول المدة إلى الشريط السفلي — يمكنك الرجوع لها في أي وقت.');
+    showList();
+  }
+
+  async function closeDoc() {
+    if (doc?.status === 'draft' && doc.dirty) {
+      const ok = await confirmDialog({
+        title: 'إغلاق فاتورة أول المدة',
+        message: 'المسودة محفوظة تلقائياً على هذا الجهاز. هل تريد إغلاقها الآن (يمكنك تصغيرها بدلاً من الإغلاق)?',
+        confirmLabel: 'إغلاق',
+      });
+      if (!ok) return;
+    }
+    showList();
+  }
+
+  function discardLocal() {
+    if (!doc) return;
+    const existingId = doc.id;
+    clearLocalDraft(draftKey(existingId));
+    localRestored = false;
+    if (existingId) {
+      openDoc(existingId, { skipLocal: true });
+      toast('تم تجاهل التعديلات المحلية واسترجاع المسودة المحفوظة.');
+    } else {
+      openDoc(null, { skipLocal: true });
+      toast('تم مسح المسودة المحلية.');
+    }
+  }
+
+  // ——— شاشة العمل ———
+  async function openDoc(id, { skipLocal = false } = {}) {
+    mount(page, skeleton(5));
+    mount(msg, []);
+    localRestored = false;
+    const key = draftKey(id);
+    const saved = skipLocal ? null : getLocalDraft(key);
+    try {
+      if (!warehouses.length) warehouses = (await loadWarehouses().catch(() => [])).filter(sellable);
+      if (id) {
+        try {
+          const d = await list(`${base()}/opening-stock/${id}`);
+          doc = {
+            id: d.id, version: d.version, status: d.status, number: d.number,
+            draftRef: d.status === 'draft' ? makeDraftRef('opening', d.id) : null,
+            warehouse: d.warehouse_id, date: String(d.doc_date).slice(0, 10),
+            note: d.note || '', journal: d.journal || [], updated: d.updated_at, dirty: false,
+            lines: (d.lines || []).map((l) => ({
+              variant: l.variant, unit: l.unit || null, qty: Number(l.qty), cost: l.cost == null ? NaN : Number(l.cost),
+              lots: (l.lots || []).map((x) => ({ lot_no: x.lot_no, expiry: x.expiry || '', qty: Number(x.qty) })), serials: l.serials || [],
+              name: l.name, code: l.code, label: l.label, baseUnit: l.baseUnit, unitName: l.unitName, factor: Number(l.factor) || 1,
+              tracking: l.tracking, expiry: Boolean(l.expiry), units: l.units || [],
+            })),
+          };
+          if (saved?.data && doc.status === 'draft') {
+            doc = { ...doc, ...hydrateLocal(saved) };
+            localRestored = true;
+            setDraftMinimized(key, false);
+          }
+        } catch (err) {
+          if (saved?.data) {
+            doc = hydrateLocal(saved);
+            localRestored = true;
+            setDraftMinimized(key, false);
+          } else {
+            throw err;
+          }
+        }
+      } else if (saved?.data) {
+        doc = hydrateLocal(saved);
+        localRestored = true;
+        setDraftMinimized(key, false);
+      } else {
+        doc = { id: null, version: null, status: 'draft', number: null, draftRef: makeDraftRef('opening'),
+          warehouse: warehouses[0]?.id || '', warehouseName: warehouses[0]?.name || '', date: today(), note: '', journal: [], lines: [], dirty: false };
+      }
+    } catch (err) {
+      exitDocFocus();
+      mount(page, [h('button.qd-link-btn.qd-inv-back', { type: 'button', on: { click: showList } }, '‹ فواتير أول المدة'), errorBox(err.message)]);
+      return;
+    }
+    enterDocFocus();
+    tab = 'lines';
+    paint();
+  }
+
+  const touch = () => { doc.dirty = true; if (doc.status === 'draft') persistLocal(); };
 
   function paint() {
     const ro = doc.status === 'posted' || !canEdit;
@@ -121,11 +229,11 @@ registerPage('opening', (container) => {
     const field = (label, input) => h('label.qd-inv-field', {}, h('span', {}, label), input);
     const whSelect = h('select', { disabled: ro, on: { change: (e) => { doc.warehouse = e.target.value; touch(); } } },
       ...warehouses.map((w) => h('option', { value: w.id, selected: doc.warehouse === w.id }, w.name)));
-    if (doc.warehouse && !warehouses.some((w) => w.id === doc.warehouse)) whSelect.appendChild(h('option', { value: doc.warehouse, selected: true }, 'مخزن غير متاح'));
+    if (doc.warehouse && !warehouses.some((w) => w.id === doc.warehouse)) whSelect.appendChild(h('option', { value: doc.warehouse, selected: true }, doc.warehouseName || 'مخزن غير متاح'));
     const header = h('div.qd-inv-wbhdr', {},
       field('المخزن *', whSelect),
       field('تاريخ أول المدة', h('input', { type: 'date', value: doc.date, disabled: ro, on: { change: (e) => { doc.date = e.target.value; touch(); } } })),
-      field('رقم الفاتورة', h('input', { value: doc.number || 'يُعطى عند الترحيل', disabled: true, dir: doc.number ? 'ltr' : undefined })),
+      field('رقم الفاتورة', h('input', { value: doc.number || doc.draftRef || 'يُعطى عند الترحيل', disabled: true, dir: doc.number ? 'ltr' : undefined })),
       field('الحساب المقابل', h('input', { value: 'حقوق ملكية افتتاحية', disabled: true })),
       field('ملاحظة', h('input', { value: doc.note, maxlength: 300, placeholder: 'بيان أو مرجع', disabled: ro, on: { input: (e) => { doc.note = e.target.value; touch(); } } })));
 
@@ -143,11 +251,19 @@ registerPage('opening', (container) => {
         : doc.lines.length ? h('div.qd-inv-ok', {}, 'كل البنود مكتملة وجاهزة للترحيل.') : h('div.qd-muted', {}, 'أضف أصنافاً من السطر الأخير في الجدول.');
 
     mount(page, [
-      backButton(),
-      h('section.qd-card.qd-inv-wb', {},
-        h('div.qd-inv-wbtop', {},
-          h('div.qd-inv-wbtitle', {}, h('b', {}, 'فاتورة بضاعة أول المدة'), statusChip(doc.status), doc.number ? h('span.qd-code', { dir: 'ltr' }, doc.number) : null),
-          h('div.qd-inv-wbtools', {}, ...tools)),
+      h('section.qd-card.qd-inv-wb.qd-pi-wb', {},
+        h('div.qd-pi-bar', {},
+          h('div.qd-pi-ttl', {},
+            h('button.qd-link-btn.qd-doc-back', { type: 'button', on: { click: closeDoc } }, '‹ فواتير أول المدة'),
+            h('b', {}, 'فاتورة بضاعة أول المدة'), statusChip(doc.status),
+            doc.number ? h('span.qd-code', { dir: 'ltr' }, doc.number) : (doc.draftRef ? h('span.qd-doc-ref', {}, doc.draftRef) : null),
+            doc.status === 'draft' && (doc.dirty || localRestored) ? h('span.qd-doc-saved-tag', {}, 'محفوظة محلياً') : null),
+          h('div.qd-pi-tools', {},
+            ...tools,
+            docWindowControls({ onMinimize: minimizeDoc, onClose: closeDoc, canMinimize: doc.status === 'draft' && canEdit }))),
+        localRestored && doc.status === 'draft' ? h('div.qd-doc-local-banner', {},
+          h('span', {}, 'تم استرجاع مسودتك المحفوظة محلياً تلقائياً (حتى بعد إغلاق المتصفح أو انقطاع الإنترنت).'),
+          h('button.qd-link-btn', { type: 'button', on: { click: discardLocal } }, doc.id ? 'تجاهل التعديلات المحلية' : 'مسح والبدء من جديد')) : null,
         header, tabs,
         tab === 'je' ? journalView(T) : linesView(ro),
         msg,
@@ -386,7 +502,12 @@ registerPage('opening', (container) => {
       ...(doc.note.trim() ? { note: doc.note.trim() } : {}), lines: payloadLines() };
     const res = await run('opening_stock.save', payload);
     if (!res) return false;
+    const oldKey = draftKey(doc.id);
     doc.id = res.id; doc.version = res.version ?? (doc.version || 0) + 1; doc.dirty = false;
+    doc.draftRef = makeDraftRef('opening', doc.id);
+    clearLocalDraft(oldKey);
+    clearLocalDraft(draftKey(doc.id));
+    localRestored = false;
     toast('حُفظت المسودة. تجدها في قائمة فواتير أول المدة تحت «المسودات».', { kind: 'success' });
     paint();
     return true;
@@ -404,14 +525,17 @@ registerPage('opening', (container) => {
     // تاريخ العملية = تاريخ الفاتورة (ظهراً بتوقيت طرابلس)، والخادم يرفض أي اختلاف بينهما
     const res = await run('opening_stock.post', { draft: doc.id, version: doc.version }, { occurredAt: `${doc.date}T10:00:00Z` });
     if (!res) return;
+    clearLocalDraft(draftKey(doc.id));
+    clearLocalDraft('opening:new');
+    localRestored = false;
     toast('رُحّلت الفاتورة.', { kind: 'success' });
-    openDoc(doc.id);
+    openDoc(doc.id, { skipLocal: true });
   }
 
   async function remove() {
     if (!(await confirmDialog({ title: 'حذف المسودة', message: 'تُحذف المسودة نهائياً. لا أثر لها في المخزون.', confirmLabel: 'حذف', danger: true }))) return;
     const res = await run('opening_stock.delete', { draft: doc.id, version: doc.version });
-    if (res) { toast('حُذفت المسودة.'); showList(); }
+    if (res) { clearLocalDraft(draftKey(doc.id)); toast('حُذفت المسودة.'); showList(); }
   }
 
   // F9 للترحيل من شاشة العمل؛ يُزال المستمع حين تُغادر الصفحة (container لم يعد يحوي page)
@@ -421,5 +545,11 @@ registerPage('opening', (container) => {
   };
   document.addEventListener('keydown', onKey);
 
-  showList();
+  const resumeKey = consumePendingResume('opening')?.key || getResumeParam();
+  if (resumeKey && resumeKey.startsWith('opening:')) {
+    const rid = resumeKey.slice('opening:'.length);
+    openDoc(rid === 'new' ? null : rid);
+  } else {
+    showList();
+  }
 });
