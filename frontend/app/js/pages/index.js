@@ -6,7 +6,10 @@ import './fixed-assets.js';
 
 function once(fn) {
   let promise = null;
-  return () => (promise || (promise = fn()));
+  return () => (promise || (promise = fn().catch((err) => {
+    promise = null;
+    throw err;
+  })));
 }
 
 function lazy(pages, loader) {
