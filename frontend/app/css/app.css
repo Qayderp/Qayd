@@ -1752,14 +1752,14 @@ html.t-cloud .qd-hero-card { border-color: var(--ds-border); }
 .qd-hero-cta {
   display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
   background: var(--ds-hero-cta-bg); color: var(--ds-hero-cta-fg);
-  border: none; border-radius: var(--ds-radius-sm); padding: 8px 16px;
+  border: none; border-radius: var(--ds-radius-sm); padding: 8px 16px; min-height: 44px;
   font-size: var(--ds-text-sm); font-weight: 700; cursor: pointer;
 }
 .qd-hero-sec {
   display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
   background: var(--ds-hero-sec-bg); color: var(--ds-hero-sec-fg);
   border: 1px solid var(--ds-hero-sec-border); border-radius: var(--ds-radius-sm);
-  padding: 8px 14px; font-size: var(--ds-text-sm); font-weight: 600; cursor: pointer;
+  padding: 8px 14px; min-height: 44px; font-size: var(--ds-text-sm); font-weight: 600; cursor: pointer;
 }
 .qd-hero-foot-2 {
   display: grid; grid-template-columns: 1fr 1fr; gap: var(--ds-space-3);
@@ -2292,7 +2292,8 @@ html.dark .text-danger {
 .qd-store-url { font-size: 0.9rem; word-break: break-all; }
 .qd-store-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .qd-store-form-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--bd, rgba(128,128,128,0.2)); }
-.qd-store-chk { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.qd-store-chk { display: inline-flex; align-items: center; gap: 8px; min-width: 44px; min-height: 44px; cursor: pointer; }
+.qd-store-chk input[type="checkbox"] { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--ds-accent); cursor: pointer; }
 .qd-store-num { max-width: 110px; font-variant-numeric: tabular-nums; }
 .qd-store-prod-cell { display: flex; align-items: center; gap: 10px; min-width: 180px; }
 .qd-store-thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; flex-shrink: 0; border: 1px solid var(--bd, rgba(128,128,128,0.2)); }

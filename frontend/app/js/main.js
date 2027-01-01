@@ -16,12 +16,7 @@ import { openQuickJump, bindQuickJumpShortcut, recordRecentRoute, clearQuickJump
 import { bindShortcutsHelp } from './components/shortcuts-help.js';
 import { createNotificationsBell } from './components/notifications.js';
 import './pages/index.js';
-import './pages/account.js';
-import { readyDevice } from './pos-device.js';
-import { renderTerminal } from './pages/pos.js';
-import { renderCustomerDisplay } from './pages/pos-display.js';
 import { mountDocDock, exitDocFocus } from './components/doc-workspace.js';
-import { renderPriceKiosk } from './pages/price-kiosk.js';
 
 const app = document.getElementById('app');
 
@@ -68,12 +63,17 @@ async function boot() {
   // شاشة الزبون (Customer Display) تعمل بملء الشاشة عبر BroadcastChannel بدون تبويبات أو جلسة مستخدم.
   if (location.hash === '#/pos-display' || location.hash === '#/pos-display/') {
     inFullscreenMode = true;
+    const { renderCustomerDisplay } = await import('./pages/pos-display.js');
     fullscreenCleanup = renderCustomerDisplay(app) || null;
     return;
   }
   // كشك فحص السعر الذاتي للزبون (Price Checker Kiosk) بملء الشاشة بجلسة الجهاز المسجّل.
   if (location.hash === '#/price-kiosk' || location.hash === '#/price-kiosk/') {
     inFullscreenMode = true;
+    const [{ readyDevice }, { renderPriceKiosk }] = await Promise.all([
+      import('./pos-device.js'),
+      import('./pages/price-kiosk.js'),
+    ]);
     const ready = await readyDevice().catch(() => null);
     const me = getState().me;
     const curCo = me?.companies?.find((c) => c.company_id === getState().companyId) || me?.companies?.[0];
@@ -83,9 +83,11 @@ async function boot() {
   }
   // R6-5 (P20): متصفح مسجَّل جهاز كاشير يفتح #/pos بملء الشاشة بجلسة الجهاز، بلا جلسة مستخدم ولا تبويبات.
   if (location.hash === '#/pos' || location.hash === '#/pos/') {
+    const { readyDevice } = await import('./pos-device.js');
     const ready = await readyDevice().catch(() => null);
     if (ready?.me) {
       setSignInHandler(() => { location.reload(); }); // انتهت جلسة الجهاز: إعادة الفتح تجدّدها بالمفتاح
+      const { renderTerminal } = await import('./pages/pos.js');
       renderTerminal(app, ready);
       return;
     }
