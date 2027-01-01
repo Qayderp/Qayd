@@ -146,7 +146,7 @@ registerPage('purchase-reports', (container) => {
       h('select', { 'aria-label': label, on: { change: (e) => pick(e.target.value) } }, ...opts.map(([v, t]) => h('option', { value: v, selected: String(v) === String(value) }, t))));
     const date = (label, key) => h('label.qd-inv-field', {}, h('span', {}, label), h('input', { type: 'date', value: st[key], 'aria-label': label, disabled: st.preset !== 'custom',
       on: { change: (e) => { st[key] = e.target.value; load(); } } }));
-    const filters = h('div.qd-rep-filters', {},
+    const filters = h('div.qd-card.qd-rep-bar', {},
       dated ? sel('الفترة', PRESETS, st.preset, (v) => { st.preset = v; if (v !== 'custom') [st.from, st.to] = presetRange(v); render(); }) : null,
       dated ? date('من', 'from') : null, dated ? date('إلى', 'to') : null,
       sel('الفرع', [['', all ? 'كل الفروع' : 'كل فروعك'], ...branchOptions(st.branch).map((o) => [o.value, o.textContent])], st.branch, (v) => { st.branch = v; load(); }),
@@ -154,11 +154,22 @@ registerPage('purchase-reports', (container) => {
     const period = dated ? periodText(st.from, st.to) : `حتى ${new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Tripoli' })}`;
     const scope = st.branch ? `فرع ${branchName(st.branch)}` : all ? 'كل الفروع' : 'كل فروعك';
     mount(page, [
-      h('button.qd-link-btn.qd-inv-back', { type: 'button', on: { click: () => go('hub') } }, '‹ تقارير المشتريات'),
-      h('div.qd-inv-head', {}, h('h1', {}, title),
-        h('button.qd-btn-secondary', { type: 'button', on: { click: () => downloadCsv(`purchases-${k}.csv`, [title, period, scope], CSV[k][0], rows.map(CSV[k][1])) } }, 'CSV'),
-        h('button.qd-btn-secondary', { type: 'button', on: { click: () => printReport({ title, period, scope, table: table.cloneNode(true) }) } }, 'طباعة')),
-      filters, msg, h('div.qd-table-wrap', {}, table), totalBox]);
+      h('div.qd-inv-head', {},
+        h('div.qd-prep-head-title', {},
+          h('button.qd-link-btn.qd-doc-back', { type: 'button', on: { click: () => go('hub') } }, '‹ تقارير المشتريات'),
+          h('h1', {}, title)),
+        h('div.qd-inv-wbtools', {},
+          h('button.qd-btn-secondary', { type: 'button', on: { click: () => downloadCsv(`purchases-${k}.csv`, [title, period, scope], CSV[k][0], rows.map(CSV[k][1])) } }, 'تصدير CSV'),
+          h('button.qd-btn-secondary', { type: 'button', on: { click: () => printReport({ title, period, scope, table: table.cloneNode(true) }) } }, 'طباعة'))),
+      filters,
+      h('section.qd-card.qd-rep-doc', {},
+        h('div.qd-rep-dochead', {},
+          h('h2', {}, title),
+          h('div.qd-rep-meta.qd-muted', {}, `${period} · ${scope}`)),
+        msg,
+        h('div.qd-table-wrap', {}, table),
+        totalBox),
+    ]);
     async function load() {
       const my = ++seq;
       const params = { ...(dated ? { from: st.from, to: st.to } : {}), branch: st.branch, ...(['by-item', 'grni', 'open-orders'].includes(k) ? { supplier: st.supplier } : {}) };
@@ -168,7 +179,10 @@ registerPage('purchase-reports', (container) => {
         rows = got;
         fill(rows);
         const key = TOTAL[k];
-        mount(totalBox, key ? h('p', {}, 'المجموع: ', h('b', { 'data-total': k }, money(rows.reduce((a, r) => a + Number(r[key] || 0), 0)))) : []);
+        mount(totalBox, [
+          h('span.qd-muted', {}, `عدد السطور: ${rows.length}`),
+          key ? h('div.qd-prep-total-val', {}, h('span.qd-muted', {}, 'المجموع '), h('b', { 'data-total': k }, money(rows.reduce((a, r) => a + Number(r[key] || 0), 0)))) : null,
+        ]);
         mount(msg, []);
       } catch (e) {
         if (my === seq) mount(msg, h('p.qd-muted', {}, accountingError(e) || 'تعذّر التحميل.'));
