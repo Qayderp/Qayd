@@ -30,6 +30,7 @@ import './treasuries.js';
 import './fx.js';
 import './expenses.js';
 import './payroll.js';
+import './fixed-assets.js';
 import './approvals.js';
 import './reports.js';
 import './bank.js';

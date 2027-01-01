@@ -90,6 +90,8 @@ const SOURCE_MAP = {
   order: (id) => ({ label: 'طلب / حجز', href: `#/sales/orders?open=${encodeURIComponent(id)}` }),
   reservation: (id) => ({ label: 'طلب / حجز', href: `#/sales/orders?open=${encodeURIComponent(id)}` }),
   bank_reconciliation: () => ({ label: 'تسوية المصرف', href: '#/accounting/bank' }),
+  asset_depreciation: () => ({ label: 'تشغيل إهلاك الأصول الثابتة', href: '#/accounting/fixed-assets?tab=runs' }),
+  asset_disposal: (id) => ({ label: 'استبعاد أصل ثابت', href: `#/accounting/fixed-assets?open=${encodeURIComponent(id)}` }),
 };
 
 /** رابط عكسي من القيد المحاسبي إلى المستند الأصلي */

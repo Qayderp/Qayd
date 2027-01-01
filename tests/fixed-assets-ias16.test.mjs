@@ -237,3 +237,24 @@ test('IAS 16 numerical invariants: straight-line cap at salvage, declining balan
   assert.equal(dispScrap.totalDebit, dispScrap.totalCredit);
   assert.equal(dispScrap.totalDebit, 25000);
 });
+
+test('Frontend Batch 19 contract: fixed-assets.js, nav.js, pages/index.js, and journal-link.js wiring', () => {
+  const pageSrc = fs.readFileSync(path.join(ROOT, 'frontend/app/js/pages/fixed-assets.js'), 'utf8');
+  assert.ok(pageSrc.includes("registerPage('fixed-assets'"), 'Must register fixed-assets page');
+  assert.ok(pageSrc.includes('/commands/assets.save'), 'Must wire assets.save command');
+  assert.ok(pageSrc.includes('/commands/assets.run_depreciation'), 'Must wire assets.run_depreciation command');
+  assert.ok(pageSrc.includes('/commands/assets.dispose'), 'Must wire assets.dispose command');
+  assert.ok(pageSrc.includes('downloadCsv(') && pageSrc.includes('printReport('), 'Must wire CSV export and A4 print');
+  assert.ok(pageSrc.includes('journalEntryLink('), 'Must wire journalEntryLink for depreciation and disposal entries');
+  assert.ok(pageSrc.includes("['income', 'expense']") && !pageSrc.includes("'revenue'"), 'Disposal gain/loss account filter must use income (not revenue)');
+  assert.ok(pageSrc.includes('if (!res?.ok)') && pageSrc.includes('res.result?.result ?? res.result'), 'Command handlers must check res.ok and unwrap res.result.result');
+
+  const navSrc = fs.readFileSync(path.join(ROOT, 'frontend/app/js/nav.js'), 'utf8');
+  assert.ok(navSrc.includes("path: '#/accounting/fixed-assets'") && navSrc.includes("page: 'fixed-assets'"), 'nav.js must register fixed-assets route');
+
+  const idxSrc = fs.readFileSync(path.join(ROOT, 'frontend/app/js/pages/index.js'), 'utf8');
+  assert.ok(idxSrc.includes("import './fixed-assets.js';"), 'pages/index.js must import fixed-assets.js');
+
+  const jlSrc = fs.readFileSync(path.join(ROOT, 'frontend/app/js/components/journal-link.js'), 'utf8');
+  assert.ok(jlSrc.includes('asset_depreciation:') && jlSrc.includes('asset_disposal:'), 'journal-link.js must map asset_depreciation and asset_disposal');
+});

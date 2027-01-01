@@ -85,6 +85,7 @@ export const TABS = [
       { key: 'accounting-fx-feed', label: 'سعر الموازي (Dinarix)', path: '#/accounting/fx-feed', page: 'fx-feed', permissions: ['fx.feed_settings', 'fx.approve', 'fx.enter', 'reports.finance'] },
       { key: 'accounting-expenses', label: 'المصروفات', path: '#/accounting/expenses', page: 'expenses', permissions: ['expenses.create', 'reports.finance'] },
       { key: 'accounting-payroll', label: 'الرواتب والسلف', path: '#/accounting/payroll', page: 'payroll', permissions: ['payroll.view', 'payroll.approve', 'reports.finance'] },
+      { key: 'accounting-fixed-assets', label: 'الأصول الثابتة والإهلاك', path: '#/accounting/fixed-assets', page: 'fixed-assets', permissions: ['accounting.rules.manage', 'reports.finance', 'journal.post'] },
       { key: 'accounting-approvals', label: 'الموافقات', path: '#/accounting/approvals', page: 'approvals', permissions: ['approvals.manage', 'writeoff.approve', 'payroll.approve', 'reports.finance'] },
       { key: 'accounting-reports', label: 'التقارير المالية', path: '#/accounting/reports', page: 'reports', permissions: ['reports.finance'] },
       { key: 'accounting-bank', label: 'تسوية المصرف', path: '#/accounting/bank', page: 'bank', permissions: ['bank.reconcile'] },
