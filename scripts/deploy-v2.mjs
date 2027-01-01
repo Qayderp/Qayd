@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 // أمر النشر الموحّد لقيد V2 (scripts/deploy-v2.mjs)
-// يوحّد: فحص أمان الواجهة + اختبارات الواجهة + مزامنة Edge Function + فحص Deno +
-// ترحيل Supabase (اختياري) + نشر Edge Function + نسخ tokens.css مؤقتاً ونشر Cloudflare Pages مع تنظيف تلقائي.
+// يوحّد: قراءة .env.deploy.local (إن وُجد) + فحص أمان الواجهة + اختبارات الواجهة +
+// مزامنة Edge Function + فحص Deno + ترحيل Supabase + نشر Edge Function (--use-api) +
+// نسخ tokens.css مؤقتاً ونشر Cloudflare Pages مع تنظيف تلقائي مضمون.
 //
 // الاستخدام:
-//   node scripts/deploy-v2.mjs --dry-run                # فحص كامل بدون نشر فعلي
-//   node scripts/deploy-v2.mjs                          # نشر كامل (ترحيل إذا ضُبط الرابط + Edge + Pages)
-//   node scripts/deploy-v2.mjs --skip-migrate           # نشر Edge + Pages فقط
+//   node scripts/deploy-v2.mjs --dry-run                   # فحص كامل بدون نشر فعلي
+//   node scripts/deploy-v2.mjs                             # نشر كامل (يقرأ .env.deploy.local تلقائياً)
+//   node scripts/deploy-v2.mjs --skip-migrate              # نشر Edge + Pages فقط
 //   node scripts/deploy-v2.mjs --skip-migrate --skip-edge  # نشر Cloudflare Pages فقط
-//   node scripts/deploy-v2.mjs --project-name=qayderp  # تحديد اسم مشروع Cloudflare Pages
+//   node scripts/deploy-v2.mjs --no-use-api                # تعطيل --use-api (لاستخدام Docker محلياً)
+//   node scripts/deploy-v2.mjs --env-file=.env.custom      # تحديد ملف متغيرات نشر بديل
+//   node scripts/deploy-v2.mjs --project-name=qayderp      # تحديد اسم مشروع Cloudflare Pages
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -29,6 +32,8 @@ Options:
   --skip-pages             Skip Cloudflare Pages deploy
   --skip-deno              Skip deno check step
   --strict-deno            Fail if deno CLI is not installed locally
+  --no-use-api             Omit --use-api from supabase functions deploy (use local Docker)
+  --env-file=<path>        Env file to load (default: .env.deploy.local if present)
   --project-name=<name>    Cloudflare Pages project name (default: qayderp)
   --function-name=<name>   Supabase Edge Function name (default: qayd-api)
 `);
@@ -47,8 +52,40 @@ const SKIP_EDGE = hasFlag('--skip-edge');
 const SKIP_PAGES = hasFlag('--skip-pages');
 const SKIP_DENO = hasFlag('--skip-deno');
 const STRICT_DENO = hasFlag('--strict-deno');
-const PAGES_PROJECT = getOpt('--project-name=', process.env.QAYD_PAGES_PROJECT || 'qayderp');
-const EDGE_FUNCTION = getOpt('--function-name=', process.env.QAYD_EDGE_FUNCTION || 'qayd-api');
+const USE_API = !hasFlag('--no-use-api');
+const ENV_FILE = getOpt('--env-file=', '.env.deploy.local');
+
+async function loadEnvFile(relPath) {
+  const fullPath = path.isAbsolute(relPath) ? relPath : path.join(ROOT, relPath);
+  let raw;
+  try {
+    raw = await fs.readFile(fullPath, 'utf8');
+  } catch (err) {
+    if (err?.code === 'ENOENT') return 0;
+    throw err;
+  }
+  let loaded = 0;
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) continue;
+    const key = trimmed.slice(0, eq).replace(/^export\s+/, '').trim();
+    let val = trimmed.slice(eq + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    if (key && process.env[key] === undefined) {
+      process.env[key] = val;
+      loaded += 1;
+    }
+  }
+  if (!process.env.SUPABASE_MIGRATOR_URL && process.env.SUPABASE_PROJECT_REF && process.env.DB_PASS_MIGRATOR && process.env.POOLER_HOST) {
+    process.env.SUPABASE_MIGRATOR_URL = `postgresql://qayd_migrator.${process.env.SUPABASE_PROJECT_REF}:${encodeURIComponent(process.env.DB_PASS_MIGRATOR)}@${process.env.POOLER_HOST}:5432/postgres`;
+  }
+  console.log(`Loaded ${loaded} env var(s) from ${relPath}`);
+  return loaded;
+}
 
 function step(title) {
   console.log(`\n==> ${title}`);
@@ -84,7 +121,12 @@ function hasBinary(bin) {
 }
 
 async function main() {
-  console.log(`QAYD V2 Deploy${DRY_RUN ? ' [DRY-RUN]' : ''} — Pages: ${PAGES_PROJECT}, Edge: ${EDGE_FUNCTION}`);
+  await loadEnvFile(ENV_FILE);
+
+  const PAGES_PROJECT = getOpt('--project-name=', process.env.QAYD_PAGES_PROJECT || 'qayderp');
+  const EDGE_FUNCTION = getOpt('--function-name=', process.env.QAYD_EDGE_FUNCTION || 'qayd-api');
+
+  console.log(`QAYD V2 Deploy${DRY_RUN ? ' [DRY-RUN]' : ''} — Pages: ${PAGES_PROJECT}, Edge: ${EDGE_FUNCTION}, use-api: ${USE_API}`);
 
   // 1. فحص أمان الواجهة والاختبارات
   step('1/5 فحص أمان الواجهة واختبارات UI Safety');
@@ -107,7 +149,7 @@ async function main() {
     if (DRY_RUN) {
       console.log('[dry-run] تخطي تشغيل database/v2/migrate-supabase.mjs up');
     } else if (!String(process.env.SUPABASE_MIGRATOR_URL || '').trim()) {
-      console.log('تنبيه: المتغير SUPABASE_MIGRATOR_URL غير مضبوط — تم تخطي الترحيل التلقائي.');
+      console.log(`تنبيه: المتغير SUPABASE_MIGRATOR_URL غير مضبوط (لا في الطرفية ولا في ${ENV_FILE}) — تم تخطي الترحيل التلقائي.`);
     } else {
       run(process.execPath, ['database/v2/migrate-supabase.mjs', 'up']);
     }
@@ -134,10 +176,14 @@ async function main() {
           console.log('تنبيه: أداة deno غير مثبتة محلياً — تم تخطي deno check (يُفحص تلقائياً في GitHub Actions CI).');
         }
       }
+      const deployArgs = ['--yes', 'supabase', 'functions', 'deploy', EDGE_FUNCTION, '--no-verify-jwt'];
+      if (process.env.SUPABASE_PROJECT_REF) deployArgs.push(`--remote=${process.env.SUPABASE_PROJECT_REF}`);
+      if (USE_API) deployArgs.push('--use-api');
+      deployArgs.push('--yes');
       if (DRY_RUN) {
-        console.log(`[dry-run] npx supabase functions deploy ${EDGE_FUNCTION} --no-verify-jwt`);
+        console.log(`[dry-run] npx ${deployArgs.join(' ')}`);
       } else {
-        run('npx', ['supabase', 'functions', 'deploy', EDGE_FUNCTION, '--no-verify-jwt'], { shell: IS_WIN });
+        run('npx', deployArgs, { shell: IS_WIN });
       }
     } finally {
       run(process.execPath, ['scripts/sync-edge-function.mjs', '--clean'], { allowFail: true });
@@ -156,10 +202,11 @@ async function main() {
       await fs.mkdir(tokensDir, { recursive: true });
       await fs.copyFile(tokensSrc, tokensDst);
       console.log('Copied frontend/design-system/tokens.css -> frontend/app/design-system/tokens.css');
+      const pagesArgs = ['--yes', 'wrangler', 'pages', 'deploy', 'frontend/app', `--project-name=${PAGES_PROJECT}`];
       if (DRY_RUN) {
-        console.log(`[dry-run] npx wrangler pages deploy frontend/app --project-name=${PAGES_PROJECT}`);
+        console.log(`[dry-run] npx ${pagesArgs.join(' ')}`);
       } else {
-        run('npx', ['wrangler', 'pages', 'deploy', 'frontend/app', `--project-name=${PAGES_PROJECT}`], { shell: IS_WIN });
+        run('npx', pagesArgs, { shell: IS_WIN });
       }
     } finally {
       await fs.rm(tokensDir, { recursive: true, force: true });
