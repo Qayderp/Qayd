@@ -1,6 +1,6 @@
-// لوحة الأوامر والقفز السريع (Ctrl+K / Cmd+K) — الدفعة 3.
-// تضم: آخر الشاشات المفتوحة + إجراءات سريعة (إقفال اليوم، شاشة الزبون، كشك السعر، تبديل المظهر، الاختصارات)
-// + بحث فوري في الأقسام + بحث حي في الأصناف والعملاء والموردين حسب صلاحيات المستخدم فقط.
+// لوحة الأوامر والقفز السريع (Ctrl+K / Cmd+K) — الدفعة 11 (محرك البحث الشامل الموحّد).
+// تضم: آخر الشاشات المفتوحة + آخر عمليات البحث + إجراءات سريعة + بحث فوري في الأقسام
+// + بحث حي موحّد بطلب واحد (/search) عبر الأصناف والعملاء والموردين والفواتير والطلبات والمشتريات والقيود والحسابات والشيكات حسب الصلاحيات فقط.
 import { list } from '../api.js';
 import { h, mount } from '../dom.js';
 import { icon } from '../icons.js';
@@ -11,19 +11,45 @@ import { openDialog } from './dialog.js';
 import { openDailyClose, canUseDailyClose } from './daily-close.js';
 import { openShortcutsHelp } from './shortcuts-help.js';
 
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+
 function normAr(s) {
   return String(s || '')
+    .normalize('NFKC')
+    .replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String(FA_DIGITS.indexOf(d)))
     .toLowerCase()
     .replace(/[\u064b-\u065f\u0670\u0640]/g, '')
-    .replace(/[أإآ]/g, 'ا')
+    .replace(/[أإآٱ]/g, 'ا')
     .replace(/ة/g, 'ه')
     .replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ')
     .trim();
 }
+
+const KIND_META = {
+  product: { label: 'صنف', groupTitle: 'الأصناف والمنتجات', icon: 'package' },
+  customer: { label: 'عميل', groupTitle: 'العملاء والموردون', icon: 'users' },
+  supplier: { label: 'مورد', groupTitle: 'العملاء والموردون', icon: 'truck' },
+  sales_invoice: { label: 'فاتورة بيع', groupTitle: 'المبيعات والطلبات', icon: 'receipt' },
+  order: { label: 'طلب', groupTitle: 'المبيعات والطلبات', icon: 'shopping-bag' },
+  store_order: { label: 'طلب متجر', groupTitle: 'المبيعات والطلبات', icon: 'store' },
+  purchase_invoice: { label: 'فاتورة شراء', groupTitle: 'المشتريات', icon: 'receipt' },
+  purchase_order: { label: 'أمر شراء', groupTitle: 'المشتريات', icon: 'layers' },
+  journal_entry: { label: 'قيد', groupTitle: 'المحاسبة والشيكات', icon: 'landmark' },
+  account: { label: 'حساب', groupTitle: 'المحاسبة والشيكات', icon: 'landmark' },
+  cheque: { label: 'شيك', groupTitle: 'المحاسبة والشيكات', icon: 'wallet' },
+};
 
 function recentKey() {
   const { me, companyId } = getState();
   return `qayd.recent.v1:${me?.id || 'u'}:${companyId || 'c'}`;
+}
+
+function recentSearchKey() {
+  const { me, companyId } = getState();
+  return `qayd.recent-search.v1:${me?.id || 'u'}:${companyId || 'c'}`;
 }
 
 function loadRecent() {
@@ -34,6 +60,26 @@ function loadRecent() {
   } catch {
     return [];
   }
+}
+
+function loadRecentSearches() {
+  try {
+    const raw = localStorage.getItem(recentSearchKey());
+    const arr = JSON.parse(raw || '[]');
+    return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string' && x.trim().length >= 2).slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentSearch(q) {
+  const clean = String(q || '').trim();
+  if (clean.length < 2) return;
+  try {
+    const prev = loadRecentSearches().filter((x) => normAr(x) !== normAr(clean));
+    prev.unshift(clean);
+    localStorage.setItem(recentSearchKey(), JSON.stringify(prev.slice(0, 5)));
+  } catch { /* ignore storage quota errors */ }
 }
 
 export function recordRecentRoute(section) {
@@ -129,79 +175,47 @@ function buildQuickActions() {
   return actions;
 }
 
-// ذاكرة مؤقتة (60 ثانية) لقائمة العملاء والموردين لتسريع البحث الحي دون تكرار الطلبات.
-let partiesCache = { uid: null, cid: null, ts: 0, items: [] };
+// ذاكرة مؤقتة قصيرة (15 ثانية، حد 25 استعلاماً) لنتائج البحث الشامل لتسريع التراجع والكتابة المتكررة.
+const searchCache = new Map();
 
 export function clearQuickJumpCache() {
-  partiesCache = { uid: null, cid: null, ts: 0, items: [] };
+  searchCache.clear();
 }
 
-async function getCachedParties(cid) {
-  const now = Date.now();
-  const uid = getState().me?.id || null;
-  if (partiesCache.uid === uid && partiesCache.cid === cid && now - partiesCache.ts < 60_000) return partiesCache.items;
-  const res = await list(`/api/v2/companies/${cid}/parties`).catch(() => ({ items: [] }));
-  partiesCache = { uid, cid, ts: now, items: res.items || [] };
-  return partiesCache.items;
-}
-
-async function fetchLiveRecords(cid, rawQuery) {
+async function fetchGlobalRecords(cid, rawQuery, signal) {
   const q = rawQuery.trim();
   const nq = normAr(q);
   if (nq.length < 2 || !cid) return [];
+  const uid = getState().me?.id || 'u';
+  const cacheKey = `${uid}:${cid}:${nq}`;
+  const hit = searchCache.get(cacheKey);
+  if (hit && Date.now() - hit.ts < 15_000) return hit.items;
 
-  const tasks = [];
-  if (hasAny(['catalog.view'])) {
-    tasks.push(
-      list(`/api/v2/companies/${cid}/items?q=${encodeURIComponent(q)}`).then((res) => (res.items || []).slice(0, 4).map((it) => ({
+  try {
+    const res = await list(`/api/v2/companies/${cid}/search?q=${encodeURIComponent(q)}`, { signal });
+    const rows = (res.items || []).map((r) => {
+      const meta = KIND_META[r.kind] || { label: 'سجل', groupTitle: 'نتائج البحث', icon: 'search' };
+      return {
         kind: 'record',
-        label: it.name || it.sku || 'صنف',
-        sub: [it.sku, it.barcode].filter(Boolean).join(' · '),
-        group: 'صنف',
-        icon: 'package',
-        path: '#/inventory/products',
-      }))).catch(() => []),
-    );
+        entityKind: r.kind,
+        groupTitle: meta.groupTitle,
+        label: r.title || 'سجل',
+        sub: r.subtitle || '',
+        group: meta.label,
+        icon: meta.icon,
+        path: r.route || '#/home',
+      };
+    });
+    if (searchCache.size >= 25) {
+      const oldest = searchCache.keys().next().value;
+      searchCache.delete(oldest);
+    }
+    searchCache.set(cacheKey, { ts: Date.now(), items: rows });
+    return rows;
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err;
+    return [];
   }
-  const canCust = hasAny(['customers.view', 'sales.view', 'reports.finance']);
-  const canSup = hasAny(['procurement.view', 'procurement.manage_suppliers', 'reports.finance']);
-  if (canCust || canSup) {
-    tasks.push(
-      getCachedParties(cid).then((parties) => {
-        const out = [];
-        for (const p of parties) {
-          const hay = normAr(`${p.name || ''} ${p.phone || ''} ${p.code || ''}`);
-          if (!hay.includes(nq)) continue;
-          const roles = Array.isArray(p.roles) ? p.roles : [];
-          const isCust = roles.includes('customer');
-          const isSup = roles.includes('supplier');
-          if (isCust && canCust) {
-            out.push({
-              kind: 'record',
-              label: p.name,
-              sub: p.phone || '',
-              group: 'عميل',
-              icon: 'users',
-              path: '#/sales/customers',
-            });
-          } else if (isSup && canSup) {
-            out.push({
-              kind: 'record',
-              label: p.name,
-              sub: p.phone || '',
-              group: 'مورد',
-              icon: 'truck',
-              path: '#/purchases/suppliers',
-            });
-          }
-          if (out.length >= 4) break;
-        }
-        return out;
-      }).catch(() => []),
-    );
-  }
-  const chunks = await Promise.all(tasks);
-  return chunks.flat();
 }
 
 let isOpen = false;
@@ -212,6 +226,7 @@ export function openQuickJump() {
   const allSections = authorizedSections();
   const validPaths = new Set(allSections.map((s) => s.path));
   const recent = loadRecent().filter((r) => validPaths.has(r.path)).map((r) => ({ ...r, kind: 'recent' }));
+  const recentQueries = loadRecentSearches();
   const actions = buildQuickActions();
   const cid = getState().companyId;
 
@@ -220,11 +235,13 @@ export function openQuickJump() {
   let liveRecords = [];
   let searching = false;
   let timer = null;
+  let controller = null;
   let reqSeq = 0;
 
   openDialog((panel, close) => {
     const done = () => {
       if (timer) clearTimeout(timer);
+      controller?.abort();
       isOpen = false;
       close();
     };
@@ -234,16 +251,38 @@ export function openQuickJump() {
       const q = normAr(query);
       const groups = [];
       if (!q) {
+        if (recentQueries.length) {
+          groups.push({
+            title: 'آخر عمليات البحث',
+            items: recentQueries.map((rq) => ({
+              kind: 'recent-search',
+              label: rq,
+              group: 'بحث سابق',
+              icon: 'clock',
+              runQuery: rq,
+            })),
+          });
+        }
         if (recent.length) groups.push({ title: 'آخر الشاشات المفتوحة', items: recent });
         if (actions.length) groups.push({ title: 'إجراءات سريعة', items: actions });
         groups.push({ title: 'الشاشات والأقسام', items: allSections.slice(0, 8) });
         return groups;
       }
+      if (liveRecords.length) {
+        const byTitle = new Map();
+        for (const rec of liveRecords) {
+          const title = rec.groupTitle || 'نتائج البحث الحي';
+          if (!byTitle.has(title)) byTitle.set(title, []);
+          byTitle.get(title).push(rec);
+        }
+        for (const [title, items] of byTitle.entries()) {
+          groups.push({ title, items });
+        }
+      }
       const matchedActions = actions.filter((a) => a.hay.includes(q));
       if (matchedActions.length) groups.push({ title: 'إجراءات سريعة', items: matchedActions });
       const matchedSections = allSections.filter((s) => s.hay.includes(q)).slice(0, 8);
       if (matchedSections.length) groups.push({ title: 'الشاشات والأقسام', items: matchedSections });
-      if (liveRecords.length) groups.push({ title: 'نتائج البحث الحي (أصناف / جهات)', items: liveRecords });
       return groups;
     }
 
@@ -251,19 +290,12 @@ export function openQuickJump() {
       return visibleGroups().flatMap((g) => g.items);
     }
 
-    function go(item) {
-      if (!item) return;
-      done();
-      if (typeof item.run === 'function') item.run();
-      else if (item.path) navigate(item.path);
-    }
-
     function paintList() {
       const groups = visibleGroups();
       const rows = groups.flatMap((g) => g.items);
       if (idx >= rows.length) idx = Math.max(0, rows.length - 1);
       if (!rows.length) {
-        mount(listEl, h('div.qd-qj-empty.qd-muted', {}, searching ? 'جارٍ البحث في السجلات…' : 'لا توجد نتائج مطابقة لصلاحياتك.'));
+        mount(listEl, h('div.qd-qj-empty.qd-muted', {}, searching ? 'جارٍ البحث في سجلات النظام…' : 'لا توجد نتائج مطابقة لصلاحياتك.'));
         return;
       }
       const children = [];
@@ -289,12 +321,13 @@ export function openQuickJump() {
           h(`span.qd-qj-group${it.kind === 'action' ? '.is-action' : '.qd-muted'}`, {}, it.group)));
         }
       }
-      if (searching) children.push(h('div.qd-qj-searching.qd-muted', {}, 'جارٍ البحث الحي في الأصناف والجهات…'));
+      if (searching) children.push(h('div.qd-qj-searching.qd-muted', {}, 'جارٍ البحث الشامل في السجلات…'));
       mount(listEl, children);
     }
 
     function scheduleLiveSearch(val) {
       if (timer) clearTimeout(timer);
+      controller?.abort();
       const trimmed = val.trim();
       if (normAr(trimmed).length < 2) {
         reqSeq += 1;
@@ -307,18 +340,27 @@ export function openQuickJump() {
       paintList();
       const seq = ++reqSeq;
       timer = setTimeout(async () => {
-        const res = await fetchLiveRecords(cid, trimmed);
-        if (seq !== reqSeq || !panel.isConnected) return;
-        liveRecords = res;
-        searching = false;
-        paintList();
-      }, 220);
+        controller = new AbortController();
+        try {
+          const res = await fetchGlobalRecords(cid, trimmed, controller.signal);
+          if (seq !== reqSeq || !panel.isConnected) return;
+          liveRecords = res;
+          searching = false;
+          paintList();
+        } catch (err) {
+          if (err?.name === 'AbortError') return;
+          if (seq !== reqSeq || !panel.isConnected) return;
+          liveRecords = [];
+          searching = false;
+          paintList();
+        }
+      }, 200);
     }
 
     const input = h('input.qd-qj-input', {
       type: 'search',
-      placeholder: 'ابحث عن شاشة، إجراء سريع، صنف، عميل، أو مورد…',
-      'aria-label': 'لوحة الأوامر والبحث السريع',
+      placeholder: 'ابحث عن صنف، باركود، عميل، هاتف، فاتورة (SI-)، طلب، قيد (JE-)، حساب، أو شاشة…',
+      'aria-label': 'لوحة الأوامر والبحث الشامل',
       on: {
         input: (e) => {
           query = e.target.value;
@@ -336,13 +378,33 @@ export function openQuickJump() {
       },
     });
 
+    function go(item) {
+      if (!item) return;
+      if (item.kind === 'recent-search' && item.runQuery) {
+        query = item.runQuery;
+        input.value = query;
+        idx = 0;
+        paintList();
+        scheduleLiveSearch(query);
+        input.focus();
+        return;
+      }
+      if (item.kind === 'record' && query.trim().length >= 2) {
+        saveRecentSearch(query);
+      }
+      done();
+      if (typeof item.run === 'function') item.run();
+      else if (item.path) navigate(item.path);
+    }
+
     panel.addEventListener('close', () => {
       if (timer) clearTimeout(timer);
+      controller?.abort();
       isOpen = false;
     });
     mount(panel, [
       h('div.qd-qj-head', {},
-        h('h2', {}, 'لوحة الأوامر والبحث السريع'),
+        h('h2', {}, 'لوحة الأوامر والبحث الشامل'),
         h('span.qd-qj-kbd.qd-muted', { dir: 'ltr' }, 'Ctrl+K · ?'),
       ),
       input,
@@ -350,7 +412,11 @@ export function openQuickJump() {
     ]);
     paintList();
     queueMicrotask(() => input.focus());
-  }).finally(() => { if (timer) clearTimeout(timer); isOpen = false; });
+  }).finally(() => {
+    if (timer) clearTimeout(timer);
+    controller?.abort();
+    isOpen = false;
+  });
 }
 
 let bound = false;
