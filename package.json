@@ -34,6 +34,7 @@
     "deploy:v2": "node scripts/deploy-v2.mjs",
     "dryrun:sales": "node scripts/check-ui-safety.mjs && playwright test -c playwright.v2.config.mjs tests/e2e-v2/dryrun-month.spec.mjs",
     "perf:sales": "node tests/pg-v2/run.mjs --perf-sales",
+    "perf:search": "node tests/perf/search-benchmark.mjs",
     "release:gate:v2": "node scripts/release-gate-v2.mjs",
     "audit:pg": "node tests/senior_audit/pg_deep_audit.mjs",
     "audit:browser": "node tests/senior_audit/run_browser_audit.mjs"
