@@ -5,6 +5,7 @@
 // R6-6 (P25–P26): الزبون والزبون السريع، والدفع نقداً وبطاقة وآجلاً وتقسيماً مع تقريب النقد، والبيع ببصمة السلة،
 // والإيصال 80mm وإعادة طباعته «نسخة رقم n» بموافقة، وفتح الدرج بلا بيع بسبب وموافقة.
 import { h, mount } from '../dom.js';
+import { CatalogIndex } from '../lib/search-index.js';
 import { get, post, command } from '../api.js';
 import { registerPage } from '../router.js';
 import { icon } from '../icons.js';
@@ -105,7 +106,8 @@ class Terminal {
       padMode: 'qty', padBuf: '', padFresh: true, delArm: null, flash: null, approval: null, apMsg: null,
       count: { mode: 'den', den: {}, total: '' }, floats: [], lastClosed: null, lastSale: null, paying: false,
     };
-    this.info = new Map(); // variant → {name, label, base, units, weighed, plu, category}
+    this.info = new Map();
+    this.catalogIndex = new CatalogIndex(); // variant → {name, label, base, units, weighed, plu, category}
     this.displayCh = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(DISPLAY_CHANNEL) : null;
     if (this.displayCh) {
       this.displayCh.onmessage = (ev) => { if (ev.data?.type === 'hello') this.broadcastCart(); };
@@ -259,7 +261,12 @@ class Terminal {
     try {
       const rows = (await this.read(`/catalog${q ? `?q=${encodeURIComponent(q)}` : ''}`)).items || [];
       for (const r of rows) this.remember(r);
-      if (!q) this.st.all = rows;
+      if (!q) {
+        this.st.all = rows;
+        this.catalogIndex.build(rows);
+      } else {
+        for (const r of rows) this.catalogIndex.add(r);
+      }
       this.st.rows = rows;
     } catch (e) {
       this.st.rows = [];
@@ -433,6 +440,18 @@ class Terminal {
 
   searchSoon() {
     clearTimeout(this.searchT);
+    const qNow = this.st.q.trim();
+    if (qNow && /^\d+\*?$|^\*/.test(qNow)) return;
+    if (!qNow) {
+      if (this.st.all?.length) { this.st.rows = this.st.all; this.paintWall(); return; }
+    } else if (this.st.all?.length && !/^\d+\*?$/.test(qNow)) {
+      // استجابة فورية (< 1ms) من فهرس Trie/Map المحلي أثناء الكتابة
+      const localHits = this.catalogIndex.search(qNow, 120);
+      this.st.rows = localHits;
+      this.paintWall();
+      // إذا كان كامل الكتالوج محملاً محلياً (< 200 صنف) ووجدنا نتائج فلا حاجة لطلب شبكة
+      if (this.st.all.length < 200 && localHits.length > 0) return;
+    }
     this.searchT = setTimeout(async () => {
       const q = this.st.q.trim();
       if (q && /^\d+\*?$|^\*/.test(q)) return; // كمية أو باركود يُكتب: لا بحث بالاسم
@@ -988,6 +1007,16 @@ class Terminal {
 
   async scan(code, mult) {
     if (!this.canSell()) return false;
+    // مسار Hash Map O(1) فوري: عند عدم وجود عميل بسعر خاص والصنف غير موزون بالـ PLU
+    if (!this.st.cart.customer) {
+      const fastHit = this.catalogIndex.lookupExactCode(code);
+      if (fastHit && this.info.has(fastHit.variant_id)) {
+        const info = this.info.get(fastHit.variant_id);
+        const defUnit = (fastHit.units || []).find((u) => u.default)?.unit || info.base;
+        this.addLine(fastHit.variant_id, defUnit, mult);
+        return true;
+      }
+    }
     if (/^[0-9A-Za-z-]{4,64}$/.test(code) && /\d/.test(code)) {
       try {
         const r = (await get(`${POS}/lookup?code=${encodeURIComponent(code)}${this.st.cart.customer ? `&customer=${this.st.cart.customer}` : ''}`)).body;

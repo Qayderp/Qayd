@@ -788,8 +788,14 @@ function renderStore() {
       list = list.filter((p) => allowed.has(String(p.category_id)));
     }
     if (state.brandId !== 'all') list = list.filter((p) => String(p.brand_id) === String(state.brandId));
-    const q = state.q.trim().toLowerCase();
-    if (q) list = list.filter((p) => `${p.name} ${p.code || ''} ${p.brand_name || ''} ${p.category_name || ''}`.toLowerCase().includes(q));
+    const normAr = (s) => String(s || '').normalize('NFKC')
+      .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+      .toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g, '')
+      .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+      .replace(/\s+/g, ' ').trim();
+    const q = normAr(state.q);
+    if (q) list = list.filter((p) => normAr(`${p.name} ${p.code || ''} ${p.brand_name || ''} ${p.category_name || ''}`).includes(q));
     if (state.sort === 'price_asc') list.sort((a, b) => Number(a.price) - Number(b.price));
     else if (state.sort === 'price_desc') list.sort((a, b) => Number(b.price) - Number(a.price));
     return list;
