@@ -7,6 +7,7 @@ import { list, command } from '../api.js';
 import { getState, hasAny } from '../state.js';
 import { registerPage } from '../router.js';
 import { openDialog } from '../components/dialog.js';
+import { withSecondFactor } from '../components/second-factor.js';
 import { journalSourceButton } from '../components/journal-link.js';
 import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
@@ -283,7 +284,8 @@ registerPage('cheques', (container) => {
           ...(act === 'endorse' && f.endorsed_account ? { endorsed_account: f.endorsed_account } : {}),
           ...(f.reason.trim() ? { reason: f.reason.trim() } : {}),
         };
-        const r = await command(`${base()}/commands/cheques.action`, payload, { intent: `cheques.action:${ch.id}:${act}` });
+        const r = await withSecondFactor(() => command(`${base()}/commands/cheques.action`, payload, { intent: `cheques.action:${ch.id}:${act}` }));
+        if (r.cancelled) { ok.disabled = false; return; }
         if (r.ok) {
           toast('تم تنفيذ الإجراء على الورقة المالية بنجاح.', { kind: 'success' });
           close(true);

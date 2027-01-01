@@ -1,5 +1,6 @@
 // أبواب الجهاز بلا جلسة مستخدم (R3-05 §4): تسجيل بالرمز، دخول بتوقيع المفتاح، ودخول الكاشير بالـPIN.
 // القاعدة تقرر وتعدّ؛ هنا التحقق من التوقيع واشتقاق Argon2 فقط.
+import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
 import { AuthError } from '../auth/service.js';
 import { keyed, newToken, sha256 } from '../auth/tokens.js';

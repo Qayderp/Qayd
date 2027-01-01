@@ -44,7 +44,7 @@ registerPage('bank', (container) => {
     const banks = treasuries.filter((t) => t.kind === 'bank');
     mount(page, [
       h('div.qd-inv-head', {}, h('h1', {}, 'تسوية المصرف'),
-        banks.some((t) => t.status === 'active') ? h('button.qd-btn-primary', { type: 'button', on: { click: () => start(banks) } }, '+ تسوية جديدة') : null),
+        hasAny(['bank.reconcile']) && banks.some((t) => t.status === 'active') ? h('button.qd-btn-primary', { type: 'button', on: { click: () => start(banks) } }, '+ تسوية جديدة') : null),
       banks.length ? null : h('div.qd-card.qd-rep-scope', {}, 'لا حساب مصرفي بعد. أضف خزينة من نوع «حساب مصرفي» في صفحة الخزائن، ثم ارجع هنا.'),
       ...banks.map((t) => {
         const mine = recs.filter((r) => r.treasury_id === t.id);

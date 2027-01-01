@@ -3,7 +3,7 @@
 // وتغيير السياسة برمز التحقق.
 import { h, mount } from '../dom.js';
 import { list } from '../api.js';
-import { hasAny } from '../state.js';
+import { getState, hasAny } from '../state.js';
 import { registerPage } from '../router.js';
 import { renderTable } from '../components/table.js';
 import { openDialog } from '../components/dialog.js';
@@ -60,10 +60,15 @@ registerPage('approvals', (container) => {
         { key: 'step', label: 'الخطوة', render: (r) => `${r.current_step ?? '—'} من ${r.steps ?? '—'}` },
         { key: 'created_at', label: 'الطلب', render: (r) => h('div', {}, dt(r.created_at), r.overdue ? h('div.qd-inv-warn', {}, 'تجاوز المهلة') : null) },
         { key: 'status', label: 'الحالة', render: (r) => chip(STATUS, r.status) },
-        { key: 'act', label: '', render: (r) => (r.status === 'pending' ? h('div.qd-inv-actions', {},
-          r.can_decide ? h('button.qd-link-btn', { type: 'button', on: { click: () => decide(r, 'approve') } }, 'اعتماد') : null,
-          r.can_decide ? h('button.qd-link-btn', { type: 'button', on: { click: () => decide(r, 'reject') } }, 'رفض') : null,
-          h('button.qd-link-btn', { type: 'button', on: { click: () => cancel(r) } }, 'سحب الطلب')) : '') },
+        { key: 'act', label: '', render: (r) => {
+          if (r.status !== 'pending') return '';
+          const myId = getState().me?.id;
+          const isMine = Boolean(r.requested_by && myId && r.requested_by === myId);
+          return h('div.qd-inv-actions', {},
+            r.can_decide ? h('button.qd-link-btn', { type: 'button', on: { click: () => decide(r, 'approve') } }, 'اعتماد') : null,
+            r.can_decide ? h('button.qd-link-btn', { type: 'button', on: { click: () => decide(r, 'reject') } }, 'رفض') : null,
+            isMine ? h('button.qd-link-btn', { type: 'button', on: { click: () => cancel(r) } }, 'سحب الطلب') : null);
+        } },
       ],
       fetchPage: (after) => list(`${base()}/approvals${tab ? `?status=${tab}` : ''}`, { after }),
       emptyTitle: tab === 'pending' ? 'لا طلبات بانتظار القرار' : 'لا طلبات',

@@ -110,7 +110,7 @@ const PIN = { set: ['معيَّن', 'qd-chip-success'], none: ['بلا رمز', 
 registerPage('pos-pins', (container) => {
   const box = h('section.qd-card.qp-card-pad');
   let rows = [];
-  mount(container, page('الرمز السري', 'لكل عضو رمز من 6 أرقام يدخل به نقطة البيع وحدها، يعيّنه بنفسه. بعد 5 محاولات خاطئة يُقفل حتى يمسحه المالك هنا فيعيّن صاحبه رمزاً جديداً.',
+  mount(container, page('الرمز السري', 'لكل عضو رمز من 6 أرقام يدخل به نقطة البيع وحدها؛ يمكن للعضو تعيينه بنفسه أو للمالك تعيينه/تغييره أو مسحه مباشرة من هنا عند القفل بعد 5 محاولات خاطئة.',
     h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: async () => { if (await setMyPin()) load(); } } }, 'عيّن رمزي السري')), box));
   async function load() {
     try { rows = await loadAll(`${cbase()}/member-pins`); } catch (e) { rows = []; toast(posError(e), { kind: 'error' }); }
@@ -132,7 +132,7 @@ registerPage('pos-pins', (container) => {
 
 // ── سياسات الإجراءات ──
 const MODE = { allow: 'مسموح', cap: 'مسموح حتى سقف', approval: 'بموافقة مشرف', deny: 'ممنوع' };
-const POLICY_ACTIONS = ['line_discount', 'invoice_discount', 'manual_price', 'below_cost', 'void_cart', 'open_drawer', 'reprint', 'close_difference', 'cash_move', 'credit_over_limit', 'return_without_invoice'];
+const POLICY_ACTIONS = ['line_discount', 'invoice_discount', 'manual_price', 'below_cost', 'void_cart', 'open_drawer', 'reprint', 'close_difference', 'cash_move', 'credit_over_limit', 'return_without_invoice', 'return_late', 'return_non_returnable', 'refund_card_as_cash'];
 const isPct = (a) => a === 'line_discount' || a === 'invoice_discount';
 
 registerPage('pos-policies', (container) => {

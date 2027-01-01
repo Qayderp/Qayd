@@ -49,8 +49,12 @@ setOnSignedIn(() => { boot(); });
 // تُستدعى عند أي SIGN_IN_REQUIRED (ليس فقط فحص الدخول الأول)؛ تعرض شاشة الدخول ولا تُعيد boot()
 // مباشرة (لو أعادت boot() لعاد /auth/me فيُعيد السبب نفسه: حلقة 401 لا تنتهي — وُجدت واختُبرت).
 setSignInHandler(() => {
+  const wasSignedIn = Boolean(getState().me);
+  setMe(null);
   clearQuickJumpCache();
-  renderAuthFlow(app, 'login');
+  renderAuthFlow(app, 'login', wasSignedIn
+    ? { notice: 'انتهت جلستك. سجّل الدخول مجدداً للمتابعة من حيث توقفت.' }
+    : undefined);
 });
 
 async function boot() {

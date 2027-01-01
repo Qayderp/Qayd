@@ -1,34 +1,16 @@
 // المخزون ← تخفيض القيمة (R6-2 الجزء ب، B4): تخفيض قيمة صنف في مخزن دون تغيير كميته، أو عكس تخفيض سابق.
 // يلزمه في كل مرة: جلسة دخلت بالتحقق الثنائي، وتأكيد الهوية بكلمة المرور والرمز خلال آخر 10 دقائق. السبب مطلوب.
 import { h, mount } from '../dom.js';
-import { post, command } from '../api.js';
+import { command } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
-import { openDialog, confirmDialog } from '../components/dialog.js';
+import { confirmDialog } from '../components/dialog.js';
+import { withSecondFactor } from '../components/second-factor.js';
 import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
 import { pickItems } from '../components/item-picker.js';
 import { money } from '../format.js';
 import { base, loadWarehouses, num } from './inventory-common.js';
-
-/** نافذة تأكيد الهوية: كلمة المرور ورمز التحقق. true عند النجاح. */
-function reauthPrompt() {
-  return openDialog((panel, close) => {
-    const pass = h('input', { type: 'password', autocomplete: 'current-password', required: true });
-    const code = h('input', { type: 'text', inputmode: 'numeric', maxlength: 6, autocomplete: 'one-time-code', dir: 'ltr', required: true });
-    const err = h('div');
-    let busy = false;
-    mount(panel, [h('h2', {}, 'تأكيد هويتك'), h('p.qd-muted', {}, 'تخفيض القيمة يمسّ الحسابات، فيلزمه كلمة المرور ورمز التحقق من تطبيق المصادقة.'), err,
-      h('form', { on: { submit: async (e) => {
-        e.preventDefault();
-        if (busy) return;
-        busy = true; mount(err, []);
-        try { await post('/api/v2/auth/reauth', { password: pass.value, code: code.value.trim() }); close(true); } catch (x) { busy = false; mount(err, errorBox(x.message)); }
-      } } }, h('label', {}, 'كلمة المرور', pass), h('label', {}, 'رمز التحقق', code),
-      h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(false) } }, 'إلغاء'), h('button.qd-btn-primary', { type: 'submit' }, 'تأكيد')))]);
-    setTimeout(() => pass.focus(), 30);
-  });
-}
 
 registerPage('writedown', async (container) => {
   const page = h('div.qd-page');
@@ -65,12 +47,8 @@ registerPage('writedown', async (container) => {
     if (!ok) return;
     const type = st.reverse ? 'stock.writedown_reverse' : 'stock.writedown';
     const payload = { warehouse: st.warehouse, variant: st.item.variant.id, amount: st.amount, reason: st.reason.trim() };
-    const go = () => command(`${base()}/commands/${type}`, payload, { intent: `${type}:${st.warehouse}:${st.item.variant.id}` });
-    let r = await go();
-    if (!r.ok && !r.unknown && r.error.code === 'REAUTH_REQUIRED') {
-      if (!(await reauthPrompt())) return;
-      r = await go();
-    }
+    const r = await withSecondFactor(() => command(`${base()}/commands/${type}`, payload, { intent: `${type}:${st.warehouse}:${st.item.variant.id}` }));
+    if (r.cancelled) return;
     if (r.ok) { toast(st.reverse ? 'عُكس التخفيض.' : 'خُفّضت القيمة.', { kind: 'success' }); st.amount = NaN; st.reason = ''; paint(); return; }
     if (r.unknown) { mount(msg, errorBox('لم تتأكد النتيجة. راجع حركة الصنف قبل الإعادة.')); return; }
     const e = r.error;

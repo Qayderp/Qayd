@@ -1,4 +1,5 @@
 // مفتاح الجهاز (ECDSA P-256، WebCrypto) ورمز التسجيل (R2-06 §5، R3-05 §3–4). بلا تبعية.
+import { Buffer } from 'node:buffer';
 import { keyed, sha256 } from '../auth/tokens.js';
 
 // بلا I وO و0 و1: يُكتب من الشاشة بلا لبس. 12 حرفاً = 60 بت.

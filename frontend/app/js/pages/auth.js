@@ -10,6 +10,28 @@ function layout(...children) {
   return h('div.qd-auth', {}, h('div.qd-auth-card', {}, h('div.qd-brand.qd-auth-brand', {}, 'قيد'), ...children));
 }
 
+function passwordField(labelText, input, { showHint = false } = {}) {
+  let shown = false;
+  const toggleBtn = h('button.qd-link-btn', {
+    type: 'button',
+    'aria-pressed': 'false',
+    on: {
+      click: () => {
+        shown = !shown;
+        input.type = shown ? 'text' : 'password';
+        toggleBtn.textContent = shown ? 'إخفاء' : 'إظهار';
+        toggleBtn.setAttribute('aria-pressed', shown ? 'true' : 'false');
+      },
+    },
+  }, 'إظهار');
+  return h('label', {},
+    h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px' },
+      h('span', {}, labelText),
+      toggleBtn),
+    input,
+    showHint ? h('span.qd-muted', { style: 'font-size:12px;margin-top:4px;display:block' }, '12 حرفاً على الأقل لحماية الحساب.') : null);
+}
+
 function clearLinkFromAddressBar() {
   // الرمز الحساس كان في الهاش (بعد /verify أو /reset...)؛ يُحذف فوراً بعد قراءته، بلا إعادة تحميل.
   // المسار نفسه (location.pathname) يُستبدل بـ'/' لا يُبقى كما هو: boot() في main.js يفحص location.pathname
@@ -29,10 +51,13 @@ function renderLogin(container, { notice } = {}) {
   let busy = false;
   let error = null;
   let mfaStage = null; // { } بعد نجاح كلمة المرور إن كان MFA مفعَّلاً
+  let useRecovery = false;
+  let resetRequested = false;
+  let lastEmail = '';
 
   function paint() {
     if (mfaStage) { paintMfaStep(); return; }
-    const emailInput = h('input', { type: 'email', name: 'email', autocomplete: 'username', required: true, value: mfaStage?.email || '' });
+    const emailInput = h('input', { type: 'email', name: 'email', autocomplete: 'username', required: true, value: lastEmail });
     const passwordInput = h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true });
     mount(container, layout(
       h('h1', {}, 'تسجيل الدخول'),
@@ -43,10 +68,18 @@ function renderLogin(container, { notice } = {}) {
           submit: async (e) => {
             e.preventDefault();
             if (busy) return;
+            lastEmail = emailInput.value;
             busy = true; error = null; paint();
             try {
               const r = await post('/api/v2/auth/login', { email: emailInput.value, password: passwordInput.value });
-              if (r.body.mfaRequired) { mfaStage = { email: emailInput.value }; busy = false; paint(); return; }
+              if (r.body.mfaRequired) {
+                mfaStage = { email: emailInput.value };
+                useRecovery = false;
+                resetRequested = false;
+                busy = false;
+                paint();
+                return;
+              }
               onSignedIn?.();
             } catch (err) {
               error = err.message; busy = false; paint();
@@ -55,7 +88,7 @@ function renderLogin(container, { notice } = {}) {
         },
       },
         h('label', {}, 'البريد الإلكتروني', emailInput),
-        h('label', {}, 'كلمة المرور', passwordInput),
+        passwordField('كلمة المرور', passwordInput),
         h('button.qd-btn-primary', { type: 'submit', disabled: busy }, busy ? 'جارٍ الدخول...' : 'دخول'),
       ),
       h('div.qd-auth-links', {},
@@ -67,11 +100,11 @@ function renderLogin(container, { notice } = {}) {
 
   function paintMfaStep() {
     const codeInput = h('input', { type: 'text', inputmode: 'numeric', pattern: '[0-9]{6}', maxlength: 6, autocomplete: 'one-time-code', placeholder: '000000' });
-    let useRecovery = false;
     const recoveryInput = h('input', { type: 'text', autocomplete: 'off', placeholder: 'رمز الاسترجاع' });
     mount(container, layout(
       h('h1', {}, 'رمز التحقق'),
-      h('p.qd-muted', {}, 'افتح تطبيق المصادقة وأدخل الرمز المكوَّن من 6 أرقام.'),
+      h('p.qd-muted', {}, useRecovery ? 'أدخل أحد رموز الاسترجاع المحفوظة لديك.' : 'افتح تطبيق المصادقة وأدخل الرمز المكوَّن من 6 أرقام.'),
+      resetRequested ? h('p.qd-form-notice', {}, 'أُرسل طلب إعادة ضبط المصادقة الثنائية إلى بريدك الإلكتروني. راجع بريدك لإكمال الخطوات.') : null,
       errorBox(error),
       h('form', {
         on: {
@@ -93,8 +126,27 @@ function renderLogin(container, { notice } = {}) {
         useRecovery ? h('label', {}, 'رمز الاسترجاع', recoveryInput) : h('label', {}, 'رمز التحقق', codeInput),
         h('button.qd-btn-primary', { type: 'submit', disabled: busy }, busy ? 'جارٍ التحقق...' : 'تأكيد'),
       ),
-      h('button.qd-link-btn', { type: 'button', on: { click: () => { useRecovery = !useRecovery; paint(); } } },
-        useRecovery ? 'استعمل رمز التطبيق بدلاً من ذلك' : 'فقدت الهاتف؟ استعمل رمز استرجاع'),
+      h('div.qd-auth-links', {},
+        h('button.qd-link-btn', { type: 'button', on: { click: () => { useRecovery = !useRecovery; error = null; paint(); } } },
+          useRecovery ? 'استعمل رمز التطبيق بدلاً من ذلك' : 'فقدت الهاتف؟ استعمل رمز استرجاع'),
+        !resetRequested ? h('button.qd-link-btn', {
+          type: 'button',
+          disabled: busy,
+          on: {
+            click: async () => {
+              if (busy) return;
+              busy = true; error = null; paint();
+              try {
+                await post('/api/v2/auth/mfa/reset-request', {});
+                resetRequested = true;
+              } catch (err) {
+                error = err.message;
+              }
+              busy = false; paint();
+            },
+          },
+        }, 'فقدت الهاتف ورموز الاسترجاع؟ طلب إعادة الضبط') : null,
+      ),
     ));
   }
 
@@ -209,7 +261,7 @@ function renderVerify(container) {
         },
       },
         h('label', {}, 'الاسم الكامل', nameInput),
-        h('label', {}, 'كلمة المرور', passwordInput),
+        passwordField('كلمة المرور', passwordInput, { showHint: true }),
         h('button.qd-btn-primary', { type: 'submit', disabled: busy }, busy ? 'جارٍ الإنشاء...' : 'إنشاء الحساب'),
       ),
     ));
@@ -249,7 +301,7 @@ function renderReset(container) {
               },
             },
           },
-            h('label', {}, 'كلمة المرور الجديدة', passwordInput),
+            passwordField('كلمة المرور الجديدة', passwordInput, { showHint: true }),
             h('button.qd-btn-primary', { type: 'submit', disabled: busy }, busy ? 'جارٍ الحفظ...' : 'حفظ'),
           ),
         ],
@@ -351,7 +403,7 @@ function renderRegisterForInvite(container, token) {
         },
       },
         h('label', {}, 'الاسم الكامل', nameInput),
-        h('label', {}, 'كلمة المرور', passwordInput),
+        passwordField('كلمة المرور', passwordInput, { showHint: true }),
         h('button.qd-btn-primary', { type: 'submit', disabled: busy }, busy ? 'جارٍ الإنشاء...' : 'قبول الدعوة وإنشاء الحساب'),
       ),
     ));

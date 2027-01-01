@@ -222,15 +222,22 @@ export function createNotificationsBell() {
     }
   }
 
-  function syncStateToServer(alertId, mode, sig, untilMs) {
+  async function syncStateToServer(alertId, mode, sig, untilMs) {
     const { companyId } = getState();
     if (!companyId) return;
     const payload = mode === 'clear'
       ? { alert_id: alertId, mode: 'clear' }
       : { alert_id: alertId, mode, sig: sig || '', until_at: new Date(untilMs).toISOString() };
-    command(`/api/v2/companies/${companyId}/commands/notifications.set_state`, payload, {
-      intent: `notif:${alertId}:${mode}:${untilMs || 0}`,
-    }).catch(() => { /* تبقى النسخة المحلية نشطة إلى حين عودة الاتصال */ });
+    try {
+      const res = await command(`/api/v2/companies/${companyId}/commands/notifications.set_state`, payload, {
+        intent: `notif:${alertId}:${mode}:${untilMs || 0}`,
+      });
+      if (!res?.ok) {
+        /* تبقى النسخة المحلية نشطة إلى حين إعادة المزامنة */
+      }
+    } catch {
+      /* تبقى النسخة المحلية نشطة إلى حين عودة الاتصال */
+    }
   }
 
   function openPanel() {
@@ -332,8 +339,24 @@ export function createNotificationsBell() {
     }, { wide: true });
   }
 
-  // فحص أولي هادئ بعد استقرار الصفحة الأولى بدون إبطاء التحميل
-  setTimeout(() => { if (document.body.contains(button)) refresh(); }, 350);
+  // فحص أولي هادئ + تحديث دوري كل 90 ثانية وعند العودة للتبويب
+  let lastAutoAt = 0;
+  const autoRefresh = () => {
+    if (!document.body.contains(button)) {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+      return;
+    }
+    if (document.hidden) return;
+    const now = Date.now();
+    if (now - lastAutoAt < 30000) return;
+    lastAutoAt = now;
+    refresh();
+  };
+  const onVis = () => { if (!document.hidden) autoRefresh(); };
+  setTimeout(() => { if (document.body.contains(button)) { lastAutoAt = Date.now(); refresh(); } }, 350);
+  const timer = setInterval(autoRefresh, 90000);
+  document.addEventListener('visibilitychange', onVis);
 
   return { button, refresh, open: openPanel };
 }

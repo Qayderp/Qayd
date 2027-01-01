@@ -1,4 +1,5 @@
 // TOTP (RFC 6238): SHA-1، 6 أرقام، 30 ثانية، ±1. السر AES-256-GCM بمفتاح البيئة مربوط بالمستخدم.
+import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';

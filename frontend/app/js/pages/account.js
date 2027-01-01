@@ -11,6 +11,7 @@ import { toast } from '../components/toast.js';
 import { registerPage, navigate } from '../router.js';
 import { getState, subscribe, setUiTheme, setTheme, setPrivacyMasked } from '../state.js';
 import { UI_THEMES, svgEl } from '../theme-registry.js';
+import { qrSvg } from '../qr-svg.js';
 
 /** نافذة «تأكيد هويتك» (كلمة المرور، ورمز إن كان MFA مفعَّلاً)، مبنية على <dialog> المشترك (T6). */
 function showReauthPrompt(needsCode) {
@@ -103,9 +104,12 @@ function renderMfaSection(me, onChanged) {
     let error = null;
     let busy = false;
     function paint() {
+      const qr = uri ? qrSvg(uri, { label: 'رمز QR لتفعيل المصادقة الثنائية' }) : null;
+      if (qr) qr.setAttribute('style', 'width:180px;height:180px;border-radius:8px;border:1px solid var(--border,#ddd);display:block;margin:8px 0');
       mount(box, [
         h('h3', {}, icon('key'), ' تفعيل المصادقة الثنائية'),
-        h('p.qd-muted', {}, 'أضف هذا المفتاح في تطبيق مصادقة (Google Authenticator أو ما شابه):'),
+        h('p.qd-muted', {}, 'امسح رمز QR بتطبيق المصادقة (Google Authenticator أو ما شابه) أو أضف المفتاح يدوياً:'),
+        qr ? h('div.qd-qr-wrap', {}, qr) : null,
         h('div.qd-secret-row', {}, h('code', {}, secret), copyButton(() => secret)),
         h('div.qd-secret-row', {}, h('code.qd-muted', {}, uri), copyButton(() => uri)),
         error ? h('p.qd-form-error', { role: 'alert' }, error) : null,
@@ -205,7 +209,21 @@ function renderPasswordSection(me) {
           },
         },
       },
-        h('label', {}, 'كلمة المرور الجديدة', passwordInput),
+        h('label', {},
+          h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px' },
+            h('span', {}, 'كلمة المرور الجديدة'),
+            h('button.qd-link-btn', {
+              type: 'button',
+              on: {
+                click: (ev) => {
+                  const next = passwordInput.type === 'password';
+                  passwordInput.type = next ? 'text' : 'password';
+                  ev.currentTarget.textContent = next ? 'إخفاء' : 'إظهار';
+                },
+              },
+            }, 'إظهار')),
+          passwordInput,
+          h('span.qd-muted', { style: 'font-size:12px;margin-top:4px;display:block' }, '12 حرفاً على الأقل لحماية الحساب.')),
         h('button.qd-btn-primary', { type: 'submit', disabled: busy }, busy ? 'جارٍ الحفظ...' : 'تغيير كلمة المرور'),
       ),
     ]);
@@ -217,7 +235,17 @@ function renderPasswordSection(me) {
 function renderSessionsSection() {
   const box = h('div.qd-card');
   async function load() {
-    const { items } = (await get('/api/v2/auth/sessions')).body;
+    let items;
+    try {
+      ({ items } = (await get('/api/v2/auth/sessions')).body);
+    } catch (err) {
+      mount(box, [
+        h('h3', {}, icon('clock'), ' الجلسات المفتوحة'),
+        errorBox(err?.message || 'تعذّر تحميل الجلسات المفتوحة.'),
+        h('button.qd-btn-secondary', { type: 'button', on: { click: load } }, 'إعادة المحاولة'),
+      ]);
+      return;
+    }
     mount(box, [
       h('h3', {}, icon('clock'), ' الجلسات المفتوحة'),
       h('div.qd-sessions-list', {}, ...items.map((s) => h('div.qd-session-row', {},
@@ -227,8 +255,13 @@ function renderSessionsSection() {
           type: 'button',
           on: {
             click: async () => {
-              await post(`/api/v2/auth/sessions/${s.session_id}/revoke`, {});
-              load();
+              try {
+                await post(`/api/v2/auth/sessions/${s.session_id}/revoke`, {});
+                toast('أُنهيت الجلسة.', { kind: 'success' });
+                load();
+              } catch (err) {
+                toast(err?.message || 'تعذّر إنهاء الجلسة.', { kind: 'error' });
+              }
             },
           },
         }, 'إنهاء'),
@@ -239,8 +272,12 @@ function renderSessionsSection() {
           click: async () => {
             const ok = await confirmDialog({ title: 'تسجيل الخروج من كل الأجهزة', message: 'بما فيها هذا الجهاز. متابعة؟', confirmLabel: 'تسجيل الخروج', danger: true });
             if (!ok) return;
-            await post('/api/v2/auth/logout-all', {});
-            location.replace('/');
+            try {
+              await post('/api/v2/auth/logout-all', {});
+              location.replace('/');
+            } catch (err) {
+              toast(err?.message || 'تعذّر تسجيل الخروج من كل الأجهزة.', { kind: 'error' });
+            }
           },
         },
       }, 'تسجيل الخروج من كل الأجهزة'),
@@ -386,9 +423,15 @@ registerPage('account', (container) => {
         const next = renderMfaSection(freshMe, refreshMfa);
         mfaBox.replaceWith(next);
         mfaBox = next;
+      }).catch((err) => {
+        toast(err?.message || 'تعذّر تحديث حالة المصادقة الثنائية.', { kind: 'error' });
       });
     }
     root.append(mfaBox, renderPasswordSection(me), renderSessionsSection());
     mount(container, root);
+  }).catch((err) => {
+    mount(container, h('div.qd-account', {},
+      h('h1', {}, 'حسابي والإعدادات'),
+      errorBox(err?.message || 'تعذّر تحميل بيانات الحساب.')));
   });
 });
