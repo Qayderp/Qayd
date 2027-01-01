@@ -670,6 +670,17 @@ export const COMMANDS = {
     sig: optional(text(0, 120)),
     until_at: optional(time),
   }),
+  // روابط المشاركة العامة المحمية برمز (الدفعة 16 — 0163)
+  'share.create_link': company({
+    doc_type: oneOf('sales_invoice', 'quotation', 'customer_statement'),
+    doc_id: uuid,
+    expires_days: optional(int(1, 365)),
+    date_from: optional(dateText),
+    date_to: optional(dateText),
+  }),
+  'share.revoke_link': company({
+    token_id: uuid,
+  }),
 };
 
 /** جسم الأمر: مخطط الغلاف وحمولته معاً. */

@@ -284,6 +284,17 @@ export const COMPANY_READS = {
   '/api/v2/companies/{id}/store/recovery': { permissions: ['reservations.view', 'catalog.view'], scope: 'any', fn: 'app.read_store_recovery', page: 1 },
   // مركز التنبيهات الموحّد (0153): طلب واحد يجمع كل التنبيهات المصرح بها + حالات التأجيل المتزامنة
   '/api/v2/companies/{id}/alerts-summary': { permissions: [MEMBERSHIP], scope: 'company', fn: 'app.read_alerts_summary', page: 1 },
+  // روابط المشاركة العامة (0163): قائمة الروابط المنشأة لمستند دون كشف token_hash
+  '/api/v2/companies/{id}/share-links': {
+    permissions: ['sales.view', 'sales.create', 'sales.post', 'customers.view', 'reports.finance'],
+    scope: 'any',
+    fn: 'app.list_share_links',
+    page: 50,
+    filters: [
+      { name: 'doc_type', type: 'text', match: /^(sales_invoice|quotation|customer_statement)$/ },
+      { name: 'doc_id', type: 'uuid' },
+    ],
+  },
 };
 
 export const readArgs = (r) => [
