@@ -2,11 +2,11 @@
 // على الجوال: أربعة تبويبات و«المزيد» للباقي (لا تبويب يضيع).
 import { test, expect, S, open, visibleTabs, reachableTabs } from './fixtures.mjs';
 
-const ALL = ['الرئيسية', 'نقطة البيع', 'المبيعات', 'المشتريات', 'المخزون', 'المحاسبة', 'الإدارة'];
+const ALL = ['الرئيسية', 'نقطة البيع', 'المبيعات', 'المشتريات', 'المخزون', 'المحاسبة', 'المتجر الإلكتروني', 'الإدارة'];
 
 test.describe('المالك', () => {
   test.use({ role: 'owner' });
-  test('N1 يصل إلى التبويبات السبعة', async ({ page }) => {
+  test('N1 يصل إلى التبويبات الثمانية', async ({ page }) => {
     await open(page);
     expect(await reachableTabs(page)).toEqual(ALL);
   });
@@ -29,7 +29,11 @@ test.describe('أقسام التبويب', () => {
   test.use({ role: 'owner' });
   test('N5 شريط الأقسام: من «الإدارة» إلى «الفروع» بالنقر، والقسم الحالي معلَّم', async ({ page }) => {
     await open(page, '#/admin/company');
-    const strip = page.getByRole('navigation', { name: 'الأقسام' });
+    // على الحاسوب مع الشريط الجانبي الموسَّع تُعرَض أقسام التبويب داخل .qd-sidebar-sub ويُخفى الشريط العلوي منعاً للتكرار؛ على الجوال يظهر شريط الأقسام العلوي.
+    const sidebarSub = page.locator('.qd-sidebar-sub[aria-label="أقسام الإدارة"]');
+    const strip = (await sidebarSub.isVisible())
+      ? sidebarSub
+      : page.getByRole('navigation', { name: 'الأقسام' });
     await expect(strip.getByRole('link')).toHaveText(['الشركة', 'الفروع', 'المخازن', 'إعدادات الترقيم', 'إعدادات الفواتير', 'الصلاحيات', 'المستخدمون والأدوار', 'الأجهزة ونقاط البيع', 'الرمز السري', 'سياسات الإجراءات', 'إعدادات نقطة البيع', 'السياسات', 'المساعد', 'إعدادات المساعد', 'تجربة الطباعة']); // R6-4C: + قسمان للإدارة؛ R6-5: «الأجهزة» صارت «الأجهزة ونقاط البيع» + ثلاثة أقسام
     await expect(strip.getByRole('link', { name: 'الشركة' })).toHaveAttribute('aria-current', 'page');
     await strip.getByRole('link', { name: 'الفروع' }).click();

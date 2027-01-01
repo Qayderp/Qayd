@@ -10,8 +10,11 @@ function layout(...children) {
   return h('div.qd-auth', {}, h('div.qd-auth-card', {}, h('div.qd-brand.qd-auth-brand', {}, 'قيد'), ...children));
 }
 
+let passSeq = 0;
+
 function passwordField(labelText, input, { showHint = false } = {}) {
   let shown = false;
+  if (!input.id) input.id = `qd-pass-${++passSeq}`;
   const toggleBtn = h('button.qd-link-btn', {
     type: 'button',
     'aria-pressed': 'false',
@@ -24,9 +27,9 @@ function passwordField(labelText, input, { showHint = false } = {}) {
       },
     },
   }, 'إظهار');
-  return h('label', {},
+  return h('div.qd-pass-field', {},
     h('div.qd-pass-head', {},
-      h('span', {}, labelText),
+      h('label', { for: input.id }, labelText),
       toggleBtn),
     input,
     showHint ? h('span.qd-muted.qd-pass-hint', {}, '12 حرفاً على الأقل لحماية الحساب.') : null);

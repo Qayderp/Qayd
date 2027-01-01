@@ -2369,7 +2369,9 @@ html.dark .text-danger {
 .qd-st-verified-badge { background: rgba(16, 185, 129, 0.16); color: #047857; border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 700; }
 
 /* Batch 6: password visibility header, policy hint, and local MFA QR SVG */
+.qd-pass-field { display: flex; flex-direction: column; gap: var(--ds-space-1); margin-bottom: var(--ds-space-3); font-size: var(--ds-text-sm); color: var(--ds-text-secondary); }
 .qd-pass-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.qd-pass-head label { margin-bottom: 0; }
 .qd-pass-hint { font-size: 12px; margin-top: 4px; display: block; }
 .qd-qr-wrap svg { width: 180px; height: 180px; border-radius: 8px; border: 1px solid var(--border, #ddd); display: block; margin: 8px 0; }
 
