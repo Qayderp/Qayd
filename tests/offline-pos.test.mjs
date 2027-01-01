@@ -8,10 +8,15 @@ import { webcrypto } from 'node:crypto';
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 import {
   createMemoryQueueStore,
+  createMemoryCatalogStore,
   enqueueOfflineSale,
   listOfflineSales,
   removeOfflineSale,
   syncOfflineQueue,
+  saveCachedCatalog,
+  loadCachedCatalog,
+  buildProvisionalReceipt,
+  mergeCachedCatalog,
 } from '../frontend/app/js/lib/offline-pos.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -231,4 +236,96 @@ test('Offline POS contract: store_credit guard, manual l.price, closeShift guard
   const devSrc = fs.readFileSync(path.join(ROOT, 'frontend/app/js/pos-device.js'), 'utf8');
   assert.ok(devSrc.includes('loadCachedDeviceMe') && devSrc.includes('saveCachedDeviceMe'), 'pos-device.js must support cold offline reload for enrolled device');
   assert.ok(posSrc.includes("res?.error?.code === 'PIN_REQUIRED'"), 'syncOffline must pause cleanly on PIN_REQUIRED');
+});
+
+test('PWA Pro: IndexedDB catalog cache stores and loads 5,000+ items without 300-row truncation', async () => {
+  const catStore = createMemoryCatalogStore();
+  const bigCatalog = Array.from({ length: 5000 }, (_, i) => ({
+    product_id: `p-${i}`,
+    variant_id: `v-${i}`,
+    product_name: `صنف تجريبي ${i}`,
+    base_unit: 'قطعة',
+    price: 12.5,
+    barcode: `620000${String(i).padStart(6, '0')}`,
+  }));
+
+  await saveCachedCatalog('reg-big', bigCatalog, catStore);
+  const loaded = await loadCachedCatalog('reg-big', catStore);
+  assert.equal(loaded.length, 5000);
+  assert.equal(loaded[4999].barcode, '620000004999');
+});
+
+test('PWA Pro: buildProvisionalReceipt produces accurate OFF-xxxxxx 3-decimal receipt with change and notice', () => {
+  const infoMap = new Map([
+    ['v-1', { name: 'زيت زيتون ليبي', label: '1 لتر', base: 'قطعة', price: 25.5 }],
+  ]);
+  const rc = buildProvisionalReceipt({
+    localNo: 'OFF-123456',
+    occurredAt: '2026-06-01T12:00:00.000Z',
+    cartLines: [{ variant: 'v-1', unit: 'قطعة', qty: 2, discount: 1.0 }],
+    quote: { subtotal: 50.0, discount: 0, total: 50.0, lines: [{ price: 25.5, total: 50.0 }] },
+    legs: { cash: 40.0, card: 20.0 },
+    infoMap,
+    store: { name: 'سوبرماركت قيد', receiptWidth: '80mm' },
+    registerName: 'نقطة 1',
+    cashier: 'أحمد',
+  });
+
+  assert.equal(rc.provisional, true);
+  assert.equal(rc.status, 'provisional');
+  assert.equal(rc.number, 'OFF-123456');
+  assert.equal(rc.total, 50.0);
+  assert.equal(rc.tendered, 40.0);
+  assert.equal(rc.change, 10.0);
+  assert.deepEqual(rc.payments, [{ method: 'cash', amount: 30.0 }, { method: 'card', amount: 20.0 }]);
+  assert.ok(rc.store.footer.includes('إيصال مبدئي — قيد المزامنة'));
+
+  const sdSrc = fs.readFileSync(path.join(ROOT, 'frontend/app/js/sales-doc.js'), 'utf8');
+  assert.ok(sdSrc.includes('إيصال مبدئي — قيد المزامنة'));
+});
+
+test('PWA Pro 15C: mergeCachedCatalog deduplicates by variant_id, updates prices, and keeps prior items', async () => {
+  const catStore = createMemoryCatalogStore();
+  await saveCachedCatalog('reg-m', [
+    { variant_id: 'v-1', product_name: 'صنف 1', price: 10, on_hand: 5 },
+    { variant_id: 'v-2', product_name: 'صنف 2', price: 20, on_hand: 8 },
+  ], catStore);
+
+  const merged = await mergeCachedCatalog('reg-m', [
+    { variant_id: 'v-2', product_name: 'صنف 2', price: 22.5, on_hand: 7 },
+    { variant_id: 'v-3', product_name: 'صنف 3 (من البحث)', price: 35, on_hand: 12 },
+  ], catStore);
+
+  assert.equal(merged.length, 3);
+  const byId = new Map(merged.map((x) => [x.variant_id, x]));
+  assert.equal(byId.get('v-1').price, 10);
+  assert.equal(byId.get('v-2').price, 22.5);
+  assert.equal(byId.get('v-3').product_name, 'صنف 3 (من البحث)');
+});
+
+test('PWA Pro 15C contract: 0162_pos_catalog_paging.sql, router.js limit/offset+next, and pos.js background sync', () => {
+  const sql = fs.readFileSync(path.join(ROOT, 'database/v2/migrations/0162_pos_catalog_paging.sql'), 'utf8');
+  assert.ok(sql.includes('p_offset integer DEFAULT 0'));
+  assert.ok(sql.includes('LIMIT p_limit OFFSET p_offset'));
+  assert.ok(sql.includes('GRANT EXECUTE ON FUNCTION app.pos_catalog(text, uuid, integer, integer) TO qayd_app'));
+
+  const routerSrc = fs.readFileSync(path.join(ROOT, 'server/v2/http/router.js'), 'utf8');
+  assert.ok(routerSrc.includes('app.pos_catalog($1, NULL, $2, $3)'));
+  assert.ok(routerSrc.includes('next: rows.length === limit ? offset + rows.length : null'));
+
+  const posSrc = fs.readFileSync(path.join(ROOT, 'frontend/app/js/pages/pos.js'), 'utf8');
+  assert.ok(posSrc.includes('syncFullCatalogInBackground'));
+  assert.ok(sql.includes('SET LOCAL ROLE qayd_owner;'), '0162 must start with SET LOCAL ROLE qayd_owner;');
+  assert.ok(posSrc.includes('mergeCachedCatalog(this.me?.registerId, rows)'));
+  assert.ok(posSrc.includes('this.st.online = true;'), 'pos.js must set st.online = true on successful reads');
+  assert.ok(posSrc.includes('this.st.rows = this.catalogIndex.search(q, 200);'), 'pos.js must preserve local search results when offline');
+});
+
+test('PWA Pro 15C resilience: preserves prior cached pages (>500) during partial sync and flips st.online=false on catalog network outage', () => {
+  const posSrc = fs.readFileSync(path.join(ROOT, 'frontend/app/js/pages/pos.js'), 'utf8');
+  assert.ok(posSrc.includes('if (res.next != null)'), 'loadCatalog must branch on res.next != null before writing cache');
+  assert.ok(posSrc.includes('const prevCached = await loadCachedCatalog(this.me?.registerId)'), 'loadCatalog must preserve previously cached pages when res.next != null');
+  assert.ok(posSrc.includes('this.syncFullCatalogInBackground(res.next, rows)'), 'syncFullCatalogInBackground must receive initialRows to build atomic final snapshot');
+  assert.ok(posSrc.includes('if (isOutage && this.st.online)'), 'loadCatalog catch must flip st.online = false on network outage');
+  assert.ok(posSrc.includes('this.st.online = false;\n        if (this.topEl) this.paintTop();'), 'loadCatalog catch must repaint top bar when going offline');
 });

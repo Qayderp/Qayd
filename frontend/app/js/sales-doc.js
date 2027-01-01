@@ -11,7 +11,7 @@ export const PAY_METHOD = { cash: 'نقداً', card: 'بطاقة', credit: 'آ�
 
 /** مجاميع الفاتورة: المرحّلة من الخادم، والمسودة من صافي سطورها المسعّرة على الخادم (قبل خصم الفاتورة). */
 export function saleTotals(inv) {
-  if (inv.status === 'posted') return { subtotal: Number(inv.subtotal), discount: Number(inv.discount), total: Number(inv.total) };
+  if (inv.status === 'posted' || inv.provisional) return { subtotal: Number(inv.subtotal), discount: Number(inv.discount || 0), total: Number(inv.total) };
   const net = (inv.lines || []).reduce((s, l) => s + (l.net == null ? 0 : Number(l.net)), 0);
   const d = Number(inv.discountPct || 0);
   const total = Math.round(net * (1 - d / 100) * 1000) / 1000;
@@ -21,6 +21,7 @@ export function saleTotals(inv) {
 /** kind: 'a4' | 'receipt' | 'receipt58' | 'grn' | 'qr'. copy: رقم النسخة عند إعادة الطباعة. */
 export function printSale(inv, kind = 'a4', { copy = 0 } = {}) {
   const posted = inv.status === 'posted';
+  const provisional = Boolean(inv.provisional);
   const priced = kind !== 'grn';
   const T = saleTotals(inv);
   const store = inv.store || {};
@@ -32,7 +33,7 @@ export function printSale(inv, kind = 'a4', { copy = 0 } = {}) {
     : isReceipt ? [`${name(l)} (${l.unit || ''})`, q3(l.qty), l.price == null ? '—' : money(l.price), l.net == null ? '—' : money(l.net)]
       : [i + 1, name(l), l.unit, q3(l.qty), l.price == null ? '—' : money(l.price), Number(l.discount) ? `${q3(l.discount)}%` : '—', l.net == null ? '—' : money(l.net)]));
   const title = !priced ? 'إذن تسليم بضاعة' : isReceipt ? (store.name || 'إيصال بيع') : 'فاتورة بيع';
-  const meta = [['الرقم', inv.number || 'مسودة'], ['التاريخ', posted && inv.postedAt ? at(inv.postedAt) : inv.date],
+  const meta = [['الرقم', inv.number || 'مسودة'], ['التاريخ', posted && inv.postedAt ? at(inv.postedAt) : (provisional ? at(inv.occurredAt || inv.date) : inv.date)],
     inv.customerName ? ['الزبون', inv.customerName] : (isReceipt ? null : ['الزبون', 'زبون نقدي']),
     inv.registerName ? ['نقطة البيع', inv.registerName] : (inv.branchName ? ['الفرع', inv.branchName] : null),
     inv.cashier && isReceipt ? ['الكاشير', inv.cashier] : null,
@@ -40,22 +41,24 @@ export function printSale(inv, kind = 'a4', { copy = 0 } = {}) {
     inv.repName && !isReceipt ? ['المندوب', inv.repName] : null,
     copy > 1 ? ['النسخة', `نسخة رقم ${copy}`] : null].filter(Boolean);
   const line = (k, v, strong = false) => h(strong ? 'b' : 'div', {}, `${k} ${v}`);
-  const pays = posted ? (inv.payments || []).map((p) => line(PAY_METHOD[p.method] || p.method, money(p.amount))) : [];
+  const pays = (posted || provisional) ? (inv.payments || []).map((p) => line(PAY_METHOD[p.method] || p.method, money(p.amount))) : [];
   const sums = priced ? h('div.qd-pi-psum', {},
     line('المجموع', money(T.subtotal)), T.discount ? line('الخصم', `−${money(T.discount)}`) : null,
-    line(posted ? 'الإجمالي' : 'الإجمالي التقديري', `${money(T.total)} د.ل`, true),
+    line(posted ? 'الإجمالي' : (provisional ? 'الإجمالي (مبدئي)' : 'الإجمالي التقديري'), `${money(T.total)} د.ل`, true),
     ...pays,
     posted && Number(inv.rounding) ? line('تقريب النقد', money(inv.rounding)) : null,
-    posted && Number(inv.tendered) ? line('المدفوع نقداً', money(inv.tendered)) : null,
-    posted && Number(inv.change) ? line('الباقي', money(inv.change)) : null,
+    (posted || provisional) && Number(inv.tendered) ? line('المدفوع نقداً', money(inv.tendered)) : null,
+    (posted || provisional) && Number(inv.change) ? line('الباقي', money(inv.change)) : null,
     isReceipt && store.footer ? h('p.qd-print-footer', {}, store.footer) : null) : null;
   const signs = isReceipt ? null : h('div.qd-pi-psign', {}, h('div', {}, priced ? 'توقيع الزبون: ____________' : 'المستلم: ____________'), h('div', {}, 'البائع: ____________'));
-  // P27/التحذير 3: غير المرحّلة لا تُطبع بلا علامة «مسودة»
-  const chip = posted ? (copy > 1 ? h('span.qd-chip', {}, `نسخة رقم ${copy}`) : null) : h('span.qd-chip.qd-chip-warn', {}, 'مسودة، ليست فاتورة نهائية');
+  // P27/التحذير 3: غير المرحّلة لا تُطبع بلا علامة «مسودة» أو «إيصال مبدئي»
+  const chip = posted
+    ? (copy > 1 ? h('span.qd-chip', {}, `نسخة رقم ${copy}`) : null)
+    : h('span.qd-chip.qd-chip-warn', {}, provisional ? 'إيصال مبدئي — قيد المزامنة' : 'مسودة، ليست فاتورة نهائية');
   const qrText = posted && priced && (kind === 'qr' || store.showQr !== false)
     ? `QAYD|${store.name || ''}|${inv.number || ''}|${inv.date || ''}|${money(T.total)} ${store.currency || 'LYD'}`
     : null;
-  const barcodeText = posted && isReceipt && inv.number && store.showBarcode !== false ? inv.number : null;
+  const barcodeText = (posted || provisional) && isReceipt && inv.number && store.showBarcode !== false ? inv.number : null;
   printPurchaseDoc({
     kind: receiptKind === 'qr' ? 'a4' : receiptKind,
     title,

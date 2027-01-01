@@ -9,6 +9,7 @@ import { CatalogIndex } from '../lib/search-index.js';
 import {
   enqueueOfflineSale, listOfflineSales, removeOfflineSale, syncOfflineQueue,
   saveCachedCatalog, loadCachedCatalog, saveCachedPosSession, loadCachedPosSession,
+  buildProvisionalReceipt, updateOfflineSaleReceipt, mergeCachedCatalog,
 } from '../lib/offline-pos.js';
 import { get, post, command } from '../api.js';
 import { registerPage } from '../router.js';
@@ -165,6 +166,7 @@ class Terminal {
         document.removeEventListener('click', this.onDocClick);
         window.removeEventListener('online', this.onOnline);
         window.removeEventListener('offline', this.onOffline);
+        clearInterval(this.syncTimer);
         location.reload();
       }
     }, { once: true });
@@ -181,6 +183,7 @@ class Terminal {
   // ── القفل: الاسم ثم الرمز السري ──
   async lock() {
     clearInterval(this.timer);
+    clearInterval(this.syncTimer);
     const st = this.st;
     st.sel = null; st.pin = ''; st.pinErr = '';
     if (!this.me.registerId) {
@@ -261,6 +264,7 @@ class Terminal {
       st.discountCap = Number(pol.discount_cap ?? 0);
       st.sound = st.settings.scan_sound !== false;
       st.view = localStorage.getItem(VIEW_KEY) || st.settings.product_view || 'compact';
+      st.online = true;
       saveCachedPosSession(this.me?.registerId, { drawer, settings, pol });
     } catch (e) {
       if (e.code === 'PIN_REQUIRED') { this.locked(); return; }
@@ -285,6 +289,12 @@ class Terminal {
     await this.loadCatalog();
     this.build();
     this.timer = setInterval(() => this.tick(), 1000);
+    clearInterval(this.syncTimer);
+    this.syncTimer = setInterval(() => {
+      if (this.st.online && this.st.offlineCount > 0 && !this.st.syncingOffline) {
+        this.syncOffline({ silentEmpty: true });
+      }
+    }, 30000);
     await this.refreshOfflineCount();
     if (this.st.online && this.st.offlineCount > 0) {
       this.syncOffline({ silentEmpty: true });
@@ -300,20 +310,49 @@ class Terminal {
 
   async loadCatalog(q = '') {
     try {
-      const rows = (await this.read(`/catalog${q ? `?q=${encodeURIComponent(q)}` : ''}`)).items || [];
+      const path = q ? `/catalog?q=${encodeURIComponent(q)}` : '/catalog?limit=500&offset=0';
+      const res = await this.read(path);
+      const wasOffline = !this.st.online;
+      this.st.online = true;
+      if (wasOffline && this.topEl) this.paintTop();
+      const rows = res.items || [];
       for (const r of rows) this.remember(r);
       if (!q) {
-        this.st.all = rows;
-        this.catalogIndex.build(rows);
-        saveCachedCatalog(this.me?.registerId, rows);
+        if (res.next != null) {
+          // لا نمسح الصفحات المحفوظة سابقاً (> 500 صنف) قبل اكتمال المزامنة الخلفية
+          const prevCached = await loadCachedCatalog(this.me?.registerId).catch(() => []);
+          const byId = new Map();
+          for (const r of prevCached) { if (r?.variant_id) byId.set(r.variant_id, r); }
+          for (const r of rows) { if (r?.variant_id) byId.set(r.variant_id, r); }
+          const combined = Array.from(byId.values());
+          for (const r of combined) this.remember(r);
+          this.st.all = combined;
+          this.catalogIndex.build(combined);
+          mergeCachedCatalog(this.me?.registerId, rows).catch(() => {});
+          this.syncFullCatalogInBackground(res.next, rows);
+        } else {
+          this.st.all = rows;
+          this.catalogIndex.build(rows);
+          saveCachedCatalog(this.me?.registerId, rows).catch(() => {});
+        }
       } else {
         for (const r of rows) this.catalogIndex.add(r);
+        mergeCachedCatalog(this.me?.registerId, rows).catch(() => {});
       }
       this.st.rows = rows;
     } catch (e) {
       if (e.code === 'PIN_REQUIRED') { this.locked(); return; }
+      const isOutage = e.code === 'NETWORK' || !this.st.online || e.status === 502 || e.status === 503 || e.status === 504;
+      if (isOutage && this.st.online) {
+        this.st.online = false;
+        if (this.topEl) this.paintTop();
+      }
+      if (q && isOutage) {
+        this.st.rows = this.catalogIndex.search(q, 200);
+        return;
+      }
       if (!q) {
-        const cached = loadCachedCatalog(this.me?.registerId);
+        const cached = await loadCachedCatalog(this.me?.registerId);
         if (cached.length > 0) {
           for (const r of cached) this.remember(r);
           this.st.all = cached;
@@ -325,6 +364,67 @@ class Terminal {
       }
       this.st.rows = [];
       toast(posError(e), { kind: 'error' });
+    }
+  }
+
+
+  /** مزامنة بقية صفحات الكتالوج في الخلفية (حتى 10,000 صنف) ودمجها في الفهرس وIndexedDB دون تعطيل الكاشير. */
+  async syncFullCatalogInBackground(startOffset, initialRows = []) {
+    const token = (this.catSyncSeq = (this.catSyncSeq || 0) + 1);
+    const regId = this.me?.registerId;
+    const limit = 500;
+    let offset = Number(startOffset || 0);
+    const collected = Array.isArray(initialRows) ? [...initialRows] : [];
+    const collectedIds = new Set(collected.map((x) => x.variant_id));
+    for (let page = 0; page < 20 && offset > 0; page += 1) {
+      if (token !== this.catSyncSeq || !this.me?.operator || !this.st.online) return;
+      await new Promise((r) => setTimeout(r, 150));
+      if (token !== this.catSyncSeq || !this.me?.operator || !this.st.online) return;
+      let res;
+      try {
+        res = await this.read(`/catalog?limit=${limit}&offset=${offset}`);
+      } catch (e) {
+        if (e?.code === 'NETWORK' || e?.status === 502 || e?.status === 503 || e?.status === 504) {
+          if (this.st.online) {
+            this.st.online = false;
+            if (this.topEl) this.paintTop();
+          }
+        }
+        return;
+      }
+      const batch = res?.items || [];
+      if (!batch.length) {
+        if (collected.length > 0 && token === this.catSyncSeq) {
+          this.st.all = collected;
+          this.catalogIndex.build(collected);
+          await saveCachedCatalog(regId, collected).catch(() => {});
+        }
+        return;
+      }
+      const allById = new Map((this.st.all || []).map((x) => [x.variant_id, x]));
+      for (const r of batch) {
+        this.remember(r);
+        this.catalogIndex.add(r);
+        if (r?.variant_id) {
+          allById.set(r.variant_id, r);
+          if (!collectedIds.has(r.variant_id)) {
+            collected.push(r);
+            collectedIds.add(r.variant_id);
+          }
+        }
+      }
+      this.st.all = Array.from(allById.values());
+      if (res.next == null) {
+        // اكتمل سحب الكتالوج بالكامل: نستبدل الكاش باللقطة الكاملة الجديدة لتنظيف أي أصناف محذوفة
+        if (token === this.catSyncSeq) {
+          this.st.all = collected;
+          this.catalogIndex.build(collected);
+          await saveCachedCatalog(regId, collected).catch(() => {});
+        }
+        return;
+      }
+      await mergeCachedCatalog(regId, batch).catch(() => {});
+      offset = res.next;
     }
   }
 
@@ -1497,21 +1597,43 @@ class Terminal {
       if (r.unknown) {
         if (allowOffline) {
           const snap = payload();
+          const occurredAt = new Date().toISOString();
+          const cartLinesSnap = st.cart.lines.map((l) => ({ ...l }));
+          const customerNameSnap = st.cart.customerName || null;
           const entry = await enqueueOfflineSale({
             operationId: r.operationId,
             registerId: this.me?.registerId || null,
             shiftId: s.id,
             path: posCommandPath('pos.checkout'),
             payload: snap,
-            occurredAt: new Date().toISOString(),
+            occurredAt,
             summary: {
               total: Number(q.total || 0),
-              lines: st.cart.lines.length,
+              lines: cartLinesSnap.length,
               cash: legs.cash || 0,
               card: legs.card || 0,
-              customerName: st.cart.customerName || null,
+              customerName: customerNameSnap,
             },
           });
+          const provRc = buildProvisionalReceipt({
+            localNo: entry.localNo,
+            occurredAt,
+            cartLines: cartLinesSnap,
+            quote: q,
+            legs,
+            infoMap: this.info,
+            store: {
+              name: this.me?.companyName || st.drawer?.register?.name || 'قيد',
+              header: st.settings?.receipt_header || null,
+              footer: st.settings?.receipt_footer || null,
+              receiptWidth: st.settings?.receipt_width || '80mm',
+              paperSaving: Boolean(st.settings?.receipt_paper_saving),
+            },
+            registerName: st.drawer?.register?.name || this.me?.label || '',
+            cashier: this.me?.operator?.displayName || '',
+            customerName: customerNameSnap,
+          });
+          await updateOfflineSaleReceipt(entry.operationId, provRc);
           st.cart = { lines: [], discount: 0, customer: null };
           st.active = null;
           st.approval = null;
@@ -1519,6 +1641,7 @@ class Terminal {
           this.changed();
           await this.refreshOfflineCount();
           toast(`انقطع الاتصال — حُفظت الفاتورة ${entry.localNo} محلياً وستُزامن تلقائياً عند العودة.`);
+          if (st.settings?.print_on_checkout !== false) printSale(provRc, 'receipt');
         }
         return;
       }
@@ -1664,6 +1787,12 @@ class Terminal {
                     `${it.summary?.lines || 0} صنف${it.summary?.customerName ? ` · ${it.summary.customerName}` : ''}`),
                   it.lastError ? h('p.qp-off-err', {}, it.lastError) : null),
                 h('div.qp-off-amt', { dir: 'ltr' }, `${money(it.summary?.total || 0)} د.ل`),
+                it.receipt ? h('button.qd-btn-secondary', {
+                  type: 'button',
+                  title: 'طباعة الإيصال المبدئي',
+                  'aria-label': 'طباعة الإيصال المبدئي',
+                  on: { click: () => printSale(it.receipt, 'receipt') },
+                }, icon('printer', { size: 15 })) : null,
                 isRev ? h('button.qd-btn-secondary', {
                   type: 'button',
                   title: 'إزالة من الطابور بعد المراجعة',

@@ -110,7 +110,14 @@ const POS_ROUTES = [
   ['GET', '/api/v2/pos/policies', 'device', null, posRead('SELECT * FROM app.read_my_pos_policies(NULL)', () => [], { one: true })],
   ['GET', '/api/v2/pos/floats', 'device', null, posRead('SELECT * FROM app.list_pos_incoming_floats(NULL)')],
   ['GET', '/api/v2/pos/shifts/{shift}', 'device', null, posRead('SELECT * FROM app.read_pos_shift($1)', (x) => [x.params.shift], { one: true })],
-  ['GET', '/api/v2/pos/catalog', 'device', null, posRead('SELECT * FROM app.pos_catalog($1, NULL, 200)', (x) => [posQuery(x, 'q', qText)])],
+  ['GET', '/api/v2/pos/catalog', 'device', null, async (s, x) => {
+    const q = posQuery(x, 'q', qText);
+    const limit = posQuery(x, 'limit', (v, f) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 500 ? n : bad(f); }) ?? 200;
+    const offset = posQuery(x, 'offset', (v, f) => { const n = Number(v); return Number.isInteger(n) && n >= 0 && n <= 100000 ? n : bad(f); }) ?? 0;
+    const rows = await withOperatorContext(s.pool, { ...operatorOf(x), readOnly: true },
+      async (c) => (await c.query('SELECT * FROM app.pos_catalog($1, NULL, $2, $3)', [q, limit, offset])).rows);
+    return { body: { items: rows, next: rows.length === limit ? offset + rows.length : null } };
+  }],
   ['GET', '/api/v2/pos/lookup', 'device', null, posRead('SELECT * FROM app.pos_lookup_code($1, $2, NULL)',
     (x) => [posQuery(x, 'code', qText) ?? bad('code'), posQuery(x, 'customer', qUuid)], { one: true })],
   ['GET', '/api/v2/pos/price', 'device', null, posRead('SELECT * FROM app.pos_price_check($1, $2, NULL)',
