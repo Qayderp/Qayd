@@ -9,34 +9,11 @@ import { openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
 import { money } from '../format.js';
-import { base, loadWarehouses, loadAll, today, qty, num } from './inventory-common.js';
+import { base, loadWarehouses, loadAll, loadVariantsLite, today, qty, num } from './inventory-common.js';
 import { branchOptions } from './accounting-common.js';
 import { companyName, downloadCsv, printReport } from './report-common.js';
 
 const MODE_LBL = { assemble: 'تجميع (تركيب)', disassemble: 'تفكيك (فك)' };
-
-async function loadAllVariants() {
-  const items = await loadAll('/items').catch(() => []);
-  const out = [];
-  const multi = [];
-  for (const it of items) {
-    if (it.variant_id && Number(it.variants_count || 1) <= 1) {
-      out.push({ id: it.variant_id, label: it.name + (it.sku ? ` (${it.sku})` : '') });
-    } else if (it.id) {
-      multi.push(it);
-    }
-  }
-  const details = await Promise.all(multi.slice(0, 60).map((it) => list(`${base()}/items/${it.id}`).catch(() => null)));
-  for (const d of details) {
-    const prod = d?.item || d;
-    if (!prod) continue;
-    for (const v of prod.variants || []) {
-      const lbl = v.label ? `${prod.name} — ${v.label}` : prod.name;
-      out.push({ id: v.id, label: lbl + (v.sku ? ` (${v.sku})` : '') });
-    }
-  }
-  return out;
-}
 
 async function runCmd(type, payload) {
   const r = await command(`${base()}/commands/${type}`, payload);
@@ -70,7 +47,6 @@ registerPage('bom', (container) => {
   async function ensureLookups() {
     if (!warehouses.length) warehouses = await loadWarehouses().catch(() => []);
     if (!branches.length) branches = await loadAll('/branches').catch(() => []);
-    if (!variants.length) variants = await loadAllVariants().catch(() => []);
   }
 
   async function refresh() {
@@ -182,7 +158,8 @@ registerPage('bom', (container) => {
     ));
   }
 
-  function openRecipeDialog() {
+  async function openRecipeDialog() {
+    if (!variants.length) variants = await loadVariantsLite().catch(() => []);
     const errEl = h('div');
     const nameIn = h('input', { type: 'text', placeholder: 'مثال: طقم ضيافة فاخر (قطعتان)' });
     const finSel = h('select', {}, ...variants.map((v) => h('option', { value: v.id }, v.label)));

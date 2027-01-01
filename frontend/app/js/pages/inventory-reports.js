@@ -11,33 +11,9 @@ import { openDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
 import { money } from '../format.js';
-import { base, loadWarehouses, loadAll, today, qty, num } from './inventory-common.js';
+import { base, loadWarehouses, loadAll, loadVariantsLite, today, qty, num } from './inventory-common.js';
 import { companyName, downloadCsv, printReport } from './report-common.js';
 import { columnTogglePanel } from './reports-pro.js';
-
-async function loadVariantsLite() {
-  const items = await loadAll('/items').catch(() => []);
-  const out = [];
-  const multi = [];
-  for (const it of items) {
-    if (it.variant_id && Number(it.variants_count || 1) <= 1) {
-      out.push({ id: it.variant_id, label: it.name + (it.sku ? ` (${it.sku})` : '') });
-    } else if (it.id) multi.push(it);
-  }
-  const details = [];
-  for (let i = 0; i < multi.length; i += 20) {
-    const batch = await Promise.all(multi.slice(i, i + 20).map((it) => list(`${base()}/items/${it.id}`).catch(() => null)));
-    details.push(...batch);
-  }
-  for (const d of details) {
-    const prod = d?.item || d;
-    if (!prod) continue;
-    for (const v of prod.variants || []) {
-      out.push({ id: v.id, label: `${prod.name}${v.label ? ` — ${v.label}` : ''}${v.sku ? ` (${v.sku})` : ''}` });
-    }
-  }
-  return out;
-}
 
 async function runCmd(type, payload) {
   const r = await command(`${base()}/commands/${type}`, payload);

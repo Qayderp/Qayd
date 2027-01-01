@@ -866,13 +866,17 @@ registerPage('orders', (container) => {
       const load = async () => {
         st.rows = null; paint();
         try {
-          const b = await list(`${base()}/orders?stage=packing&courier=${st.courier}`);
-          const full = await Promise.all((b.items || []).slice(0, 50).map((x) => list(`${base()}/orders/${x.id}`).then((y) => y.sales_order).catch(() => null)));
+          const b = await list(`${base()}/packing-shipments?courier=${st.courier}`);
           st.rows = [];
           st.notReady = [];
-          for (const o of full.filter(Boolean)) {
-            for (const s of (o.shipments || []).filter((x) => x.courier === st.courier && ['created', 'packed'].includes(x.status))) {
-              if (s.status === 'packed') st.rows.push({ o, s }); else st.notReady.push(o.number);
+          for (const row of b.items || []) {
+            if (row.status === 'packed') {
+              st.rows.push({
+                o: { id: row.order_id, number: row.order_number, customerName: row.customer_name, cityName: row.city_name },
+                s: { id: row.id, status: row.status, cod: row.cod },
+              });
+            } else {
+              st.notReady.push(row.order_number);
             }
           }
           st.pick = new Set(st.rows.map((x) => x.s.id));

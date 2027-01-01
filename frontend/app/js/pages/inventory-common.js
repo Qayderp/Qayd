@@ -61,6 +61,29 @@ export async function loadAll(path) {
   return out;
 }
 
+/** قائمة المتغيرات النشطة دفعة واحدة عبر /variants (بدون N+1 على /items/{id})، بحد أقصى 1000 متغير. */
+export async function loadVariantsLite({ maxPages = 5 } = {}) {
+  const out = [];
+  let after = null;
+  for (let i = 0; i < maxPages; i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const page = await list(`${base()}/variants`, after ? { after } : {});
+    for (const v of page?.items || []) {
+      const name = v.product_name || '';
+      const lbl = v.label ? `${name} — ${v.label}` : name;
+      out.push({
+        id: v.id,
+        label: lbl + (v.sku ? ` (${v.sku})` : ''),
+        price: Number(v.price || 0),
+        kind: v.kind || 'goods',
+      });
+    }
+    if (!page?.next || page.next === after) break;
+    after = page.next;
+  }
+  return out;
+}
+
 /** أسماء الحالات المشتركة بين المناقلة والطلبات والجرد. */
 export const STATUS_WORDS = {
   draft: 'مسودة', pending: 'بانتظار الاعتماد', approved: 'معتمدة', sent: 'في الطريق', partial: 'مستلمة جزئياً', received: 'مستلمة',

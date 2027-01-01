@@ -423,6 +423,7 @@ export const COMMANDS = {
   'docs.save_commercial': company({ doc_type: oneOf('quotation', 'purchase_requisition', 'custom'), pattern_name: optional(text(1, 80)), branch: uuid, warehouse: optional(uuid), party: optional(uuid),
     doc_date: dateText, valid_until: optional(dateText), lines: list(object({ variant: optional(uuid), description: text(1, 200), qty: positive, price: money }), 100), discount: optional(money), notes: optional(text(1, 500)) }),
   'docs.set_status': company({ doc: uuid, status: oneOf('draft', 'approved', 'converted', 'cancelled'), notes: optional(text(1, 500)) }),
+  'docs.convert_commercial': company({ doc: uuid, branch: optional(uuid), warehouse: optional(uuid), date: optional(dateText), notes: optional(text(1, 500)) }),
   'settings.set_invoice_controls': company({ prevent_below_cost: flag, allow_negative_stock: flag, allow_line_warehouse: flag, require_payment_on_cash: flag }),
   'cost_centers.create': company({ name, parent: optional(uuid) }),
   'cost_centers.delete': company({ cost_center: uuid }),

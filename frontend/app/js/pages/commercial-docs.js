@@ -9,7 +9,7 @@ import { openDialog, confirmDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
 import { money } from '../format.js';
-import { base, loadWarehouses, loadAll, today, qty, num } from './inventory-common.js';
+import { base, loadWarehouses, loadAll, loadVariantsLite, today, qty, num } from './inventory-common.js';
 import { loadParties, partyOptions } from './finance-common.js';
 import { companyName, downloadCsv, printReport, addDays } from './report-common.js';
 
@@ -29,26 +29,6 @@ async function runCmd(type, payload) {
   const r = await command(`${base()}/commands/${type}`, payload);
   if (!r.ok) throw r.error || new Error('تعذّر تنفيذ العملية');
   return r.result?.result || r.result || r;
-}
-
-async function loadVariantsLite() {
-  const items = await loadAll('/items').catch(() => []);
-  const out = [];
-  const multi = [];
-  for (const it of items) {
-    if (it.variant_id && Number(it.variants_count || 1) <= 1) {
-      out.push({ id: it.variant_id, label: it.name + (it.sku ? ` (${it.sku})` : ''), price: Number(it.price || 0) });
-    } else if (it.id) multi.push(it);
-  }
-  const details = await Promise.all(multi.slice(0, 60).map((it) => list(`${base()}/items/${it.id}`).catch(() => null)));
-  for (const d of details) {
-    const prod = d?.item || d;
-    if (!prod) continue;
-    for (const v of prod.variants || []) {
-      out.push({ id: v.id, label: `${prod.name}${v.label ? ` — ${v.label}` : ''}${v.sku ? ` (${v.sku})` : ''}`, price: Number(v.price || prod.price || 0) });
-    }
-  }
-  return out;
 }
 
 function showModal({ title, body, actions }) {
@@ -193,7 +173,7 @@ registerPage('commercial-docs', (container) => {
     }
   }
 
-  /** تحويل حقيقي: ينشئ مسودة فاتورة بيع (sales.save) أو أمر شراء (po.save) ثم يوسم المستند كمُحوَّل */
+  /** تحويل ذرّي داخل معاملة SQL واحدة: ينشئ مسودة فاتورة بيع أو أمر شراء ويوسم المستند كمُحوَّل */
   async function convertDoc(d) {
     const ls = Array.isArray(d.lines) ? d.lines : [];
     const variantLines = ls.filter((l) => l && l.variant);
@@ -207,53 +187,27 @@ registerPage('commercial-docs', (container) => {
     const targetName = d.doc_type === 'purchase_requisition' ? 'مسودة أمر شراء' : d.doc_type === 'quotation' ? 'مسودة فاتورة بيع' : 'مستند محوّل';
     const ok = await confirmDialog({
       title: `تحويل ${d.doc_no}`,
-      message: `سيتم إنشاء ${targetName} وتحديث حالة المستند إلى «محوّل». متابعة؟`,
+      message: `سيتم إنشاء ${targetName} وتحديث حالة المستند إلى «محوّل» في عملية واحدة. متابعة؟`,
       confirmLabel: 'تحويل',
     });
     if (!ok) return;
 
-    let createdTarget = false;
-    let createdMsg = '';
     try {
-      if (d.doc_type === 'quotation') {
-        await runCmd('sales.save', {
-          branch: branchId,
-          warehouse: whId,
-          ...(d.party_id ? { customer: d.party_id } : {}),
-          date: today(),
-          note: `محوّل من عرض السعر ${d.doc_no}`,
-          lines: variantLines.map((l) => ({
-            variant: l.variant,
-            qty: Math.max(0.001, Number(l.qty) || 1),
-            ...(Number(l.price) > 0 ? { price: Number(l.price) } : {}),
-          })),
-        });
-        createdTarget = true;
-        createdMsg = 'وتم إنشاء مسودة فاتورة بيع حقيقية في المبيعات';
-      } else if (d.doc_type === 'purchase_requisition') {
-        await runCmd('po.save', {
-          branch: branchId,
-          warehouse: whId,
-          ...(d.party_id ? { supplier: d.party_id } : {}),
-          date: today(),
-          note: `محوّل من طلب الشراء ${d.doc_no}`,
-          lines: variantLines.map((l) => ({
-            variant: l.variant,
-            qty: Math.max(0.001, Number(l.qty) || 1),
-            ...(Number(l.price) > 0 ? { price: Number(l.price) } : {}),
-          })),
-        });
-        createdTarget = true;
-        createdMsg = 'وتم إنشاء مسودة أمر شراء حقيقي في المشتريات';
-      }
-
-      await runCmd('docs.set_status', { doc: d.id, status: 'converted' });
+      await runCmd('docs.convert_commercial', {
+        doc: d.id,
+        ...(branchId ? { branch: branchId } : {}),
+        ...(whId ? { warehouse: whId } : {}),
+        date: today(),
+      });
+      const createdMsg = d.doc_type === 'quotation'
+        ? 'وتم إنشاء مسودة فاتورة بيع حقيقية في المبيعات'
+        : d.doc_type === 'purchase_requisition'
+          ? 'وتم إنشاء مسودة أمر شراء حقيقي في المشتريات'
+          : '';
       toast(`تم تحويل ${d.doc_no} بنجاح ${createdMsg}`.trim(), 'success');
       await refresh();
     } catch (e) {
-      toast(createdTarget
-        ? `تم إنشاء ${targetName} ولكن تعذّر تحديث حالة ${d.doc_no}؛ لا تكرر التحويل وتأكد من المسودة.`
-        : (e?.message || 'تعذّر تحويل المستند'), 'error');
+      toast(e?.message || 'تعذّر تحويل المستند', 'error');
     }
   }
 
