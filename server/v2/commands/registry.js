@@ -563,6 +563,7 @@ export const COMMANDS = {
     lines: list(object({ shipment: optional(uuid), waybill: optional(text(1, 80)), reported_amount: money, commission: optional(money), fees: optional(money), note: optional(text(1, 300)) }), 500) }),
   'courier.settle_remittance': company({ remittance: uuid, version: optional(int(1, 2 ** 31 - 1)) }),
   'courier.cancel_remittance': company({ remittance: uuid, reason: optional(text(1, 500)) }),
+  'courier.reverse_remittance': company({ remittance: uuid, reason: text(3, 500) }),
   'courier.resolve_exception': company({ exception: uuid, action: oneOf('match', 'close', 'refund', 'income'), shipment: optional(uuid), treasury: optional(uuid), reason: required }),
   'courier.write_off_short': company({ exception: uuid, reason: required }),
   'ai.save_settings': company({ provider: oneOf('gemini', 'openai', 'anthropic', 'openai_compat'), plan_tier: oneOf('free', 'paid'), model: text(1, 120), base_url: optional(text(8, 300)), api_key_enc: optional(text(20, 4000)), clear_key: optional(flag), daily_token_limit: int(1000, 10000000), enabled: flag, routing_mode: optional(oneOf('single', 'fallback', 'smart')), voice_enabled: optional(flag), fallback_provider: optional(oneOf('gemini', 'openai', 'anthropic', 'openai_compat')), fallback_plan_tier: optional(oneOf('free', 'paid')), fallback_model: optional(text(1, 120)), fallback_base_url: optional(text(8, 300)), fallback_api_key_enc: optional(text(20, 4000)), clear_fallback_key: optional(flag) }),

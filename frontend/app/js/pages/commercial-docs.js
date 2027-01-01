@@ -5,7 +5,7 @@ import { h, mount, skeleton } from '../dom.js';
 import { list, command } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
-import { openDialog } from '../components/dialog.js';
+import { openDialog, confirmDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
 import { money } from '../format.js';
@@ -164,7 +164,15 @@ registerPage('commercial-docs', (container) => {
                 ? h('button.qd-btn-primary', { type: 'button', on: { click: () => convertDoc(d) } }, convertLabel)
                 : null,
               canWrite && (d.status === 'draft' || d.status === 'approved')
-                ? h('button.qd-btn-ghost', { type: 'button', on: { click: () => changeStatus(d, 'cancelled') } }, 'إلغاء')
+                ? h('button.qd-btn-ghost', { type: 'button', on: { click: async () => {
+                  const ok = await confirmDialog({
+                    title: `إلغاء المستند ${d.doc_no}`,
+                    message: 'سيتم وسم المستند كملغى ولن يمكن تحويله لاحقاً. هل تريد المتابعة؟',
+                    confirmLabel: 'تأكيد الإلغاء',
+                    danger: true,
+                  });
+                  if (ok) changeStatus(d, 'cancelled');
+                } } }, 'إلغاء')
                 : null,
               h('button.qd-btn-ghost', { type: 'button', on: { click: () => printDoc(d) } }, 'طباعة'),
             )),
@@ -187,14 +195,27 @@ registerPage('commercial-docs', (container) => {
 
   /** تحويل حقيقي: ينشئ مسودة فاتورة بيع (sales.save) أو أمر شراء (po.save) ثم يوسم المستند كمُحوَّل */
   async function convertDoc(d) {
-    try {
-      const ls = Array.isArray(d.lines) ? d.lines : [];
-      const variantLines = ls.filter((l) => l && l.variant);
-      const branchId = d.branch_id || branches[0]?.id;
-      const whId = d.warehouse_id || warehouses[0]?.id;
-      let createdMsg = '';
+    const ls = Array.isArray(d.lines) ? d.lines : [];
+    const variantLines = ls.filter((l) => l && l.variant);
+    const branchId = d.branch_id || branches[0]?.id;
+    const whId = d.warehouse_id || warehouses[0]?.id;
+    const needsTarget = d.doc_type === 'quotation' || d.doc_type === 'purchase_requisition';
+    if (needsTarget && (!variantLines.length || !branchId || !whId)) {
+      toast('لا يمكن التحويل: يجب أن يحتوي المستند على أصناف مرتبطة بالكتالوج وفرع ومخزن صالحين.', { kind: 'error' });
+      return;
+    }
+    const targetName = d.doc_type === 'purchase_requisition' ? 'مسودة أمر شراء' : d.doc_type === 'quotation' ? 'مسودة فاتورة بيع' : 'مستند محوّل';
+    const ok = await confirmDialog({
+      title: `تحويل ${d.doc_no}`,
+      message: `سيتم إنشاء ${targetName} وتحديث حالة المستند إلى «محوّل». متابعة؟`,
+      confirmLabel: 'تحويل',
+    });
+    if (!ok) return;
 
-      if (d.doc_type === 'quotation' && variantLines.length && branchId && whId) {
+    let createdTarget = false;
+    let createdMsg = '';
+    try {
+      if (d.doc_type === 'quotation') {
         await runCmd('sales.save', {
           branch: branchId,
           warehouse: whId,
@@ -207,8 +228,9 @@ registerPage('commercial-docs', (container) => {
             ...(Number(l.price) > 0 ? { price: Number(l.price) } : {}),
           })),
         });
+        createdTarget = true;
         createdMsg = 'وتم إنشاء مسودة فاتورة بيع حقيقية في المبيعات';
-      } else if (d.doc_type === 'purchase_requisition' && variantLines.length && branchId && whId) {
+      } else if (d.doc_type === 'purchase_requisition') {
         await runCmd('po.save', {
           branch: branchId,
           warehouse: whId,
@@ -221,6 +243,7 @@ registerPage('commercial-docs', (container) => {
             ...(Number(l.price) > 0 ? { price: Number(l.price) } : {}),
           })),
         });
+        createdTarget = true;
         createdMsg = 'وتم إنشاء مسودة أمر شراء حقيقي في المشتريات';
       }
 
@@ -228,7 +251,9 @@ registerPage('commercial-docs', (container) => {
       toast(`تم تحويل ${d.doc_no} بنجاح ${createdMsg}`.trim(), 'success');
       await refresh();
     } catch (e) {
-      toast(e?.message || 'تعذّر تحويل المستند', 'error');
+      toast(createdTarget
+        ? `تم إنشاء ${targetName} ولكن تعذّر تحديث حالة ${d.doc_no}؛ لا تكرر التحويل وتأكد من المسودة.`
+        : (e?.message || 'تعذّر تحويل المستند'), 'error');
     }
   }
 

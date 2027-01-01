@@ -18,6 +18,7 @@ import { sourceDocLink } from '../components/journal-link.js';
 import { accountingError } from '../labels.js';
 import { money } from '../format.js';
 import { base, today, day, loadAll, amountText, milli, fromMilli, manualBlock, accountOptions, branchName, branchOptions, filterChips } from './accounting-common.js';
+import { companyName, downloadCsv, printReport } from './report-common.js';
 
 const DRAFT_STATUS = { draft: ['مسودة', 'qd-chip-warn'], submitted: ['بانتظار الموافقة', 'qd-chip-info'], posted: ['مُرحَّل', 'qd-chip-success'], rejected: ['مرفوض', 'qd-chip-danger'] };
 const KIND = { manual: 'يدوي', reversal: 'عكسي', event: 'تلقائي', opening: 'افتتاحي' };
@@ -45,9 +46,24 @@ registerPage('journal', (container) => {
       ...(canRead ? [['manual', 'اليدوية'], ['reversed', 'المعكوسة'], ['event', 'التلقائية'], ['all', 'الكل']] : []),
     ];
     const box = h('div');
+    const exportListCsv = () => {
+      const rows = table.getRows();
+      if (!rows.length) { toast('لا قيود للتصدير.'); return; }
+      if (drafts) {
+        downloadCsv(`journal-drafts-${today()}.csv`, [companyName(), 'مسودات القيود اليومية', `التاريخ: ${today()}`, `العدد: ${rows.length}`],
+          ['الرقم', 'البيان', 'التاريخ', 'الفرع', 'السطور', 'مدين', 'دائن', 'الحالة'],
+          rows.map((d) => [d.number || 'مسودة', d.description || '', day(d.doc_date), branchName(d.branch_id), Number(d.lines || 0), Number(d.debit || 0), Number(d.credit || 0), DRAFT_STATUS[d.status]?.[0] || d.status]));
+      } else {
+        downloadCsv(`journal-${today()}.csv`, [companyName(), 'دفتر القيود اليومية', `التاريخ: ${today()}`, `العدد: ${rows.length}`],
+          ['الرقم', 'البيان', 'التاريخ', 'النوع', 'الفرع', 'المبلغ'],
+          rows.map((e) => [e.number || '', e.description || '', day(e.entry_date), KIND[e.kind] || e.kind, branchName(e.branch_id), Number(e.total || 0)]));
+      }
+    };
     mount(page, [
       h('div.qd-inv-head', {}, h('h1', {}, 'القيود'),
-        canPost ? h('button.qd-btn-primary', { type: 'button', on: { click: () => openDraft(null) } }, '+ قيد يدوي') : null),
+        h('div.qd-inv-wbtools', {},
+          h('button.qd-btn-secondary', { type: 'button', on: { click: exportListCsv } }, 'تصدير CSV'),
+          canPost ? h('button.qd-btn-primary', { type: 'button', on: { click: () => openDraft(null) } }, '+ قيد يدوي') : null)),
       filterChips(chips, filter, (k) => { filter = k; showList(); }),
       !(filter === 'drafts' || filter === 'submitted') ? h('div.qd-fin-search', {},
         h('label.qd-fin-date', {}, h('span.qd-muted', {}, 'من'), h('input', { type: 'date', value: dateFilter.from, 'aria-label': 'من تاريخ', on: { change: (e) => { dateFilter.from = e.target.value; showList(); } } })),
@@ -321,6 +337,23 @@ registerPage('journal', (container) => {
     const note = h('div');
     const lines = e.lines || [];
     const dr = lines.reduce((a, l) => a + (Number(l.amount) > 0 ? Number(l.amount) : 0), 0);
+    const centerMap = new Map((lookups?.centers || []).map((c) => [c.id, `${c.code} ${c.name}`]));
+    const centerLabel = (cid) => (cid ? (centerMap.get(cid) || '—') : '—');
+    const printEntryA4 = () => {
+      const tbl = h('table.qd-table', {},
+        h('thead', {}, h('tr', {}, ...['م', 'الحساب', 'مركز التكلفة', 'مدين', 'دائن', 'ملاحظة'].map((t) => h('th', {}, t)))),
+        h('tbody', {}, ...lines.map((l) => h('tr', {},
+          h('td', {}, String(l.line_no)), h('td', {}, accLabel(l.account_id)), h('td', {}, centerLabel(l.cost_center_id)),
+          h('td', {}, Number(l.amount) > 0 ? money(l.amount) : '—'), h('td', {}, Number(l.amount) < 0 ? money(-Number(l.amount)) : '—'), h('td', {}, l.memo || ''))),
+          h('tr', {}, h('th', { colspan: '3' }, 'الإجمالي'), h('th', {}, money(dr)), h('th', {}, money(dr)), h('th', {}, ''))));
+      printReport({ title: `قيد ${KIND[e.kind] || e.kind} ${e.number}`, period: `التاريخ: ${day(e.entry_date)}`, scope: `${branchName(e.branch_id)} · ${e.description || ''}`, table: tbl });
+    };
+    const exportEntryCsv = () => {
+      downloadCsv(`journal-${e.number || e.id}.csv`,
+        [companyName(), `قيد ${KIND[e.kind] || e.kind} ${e.number}`, `التاريخ: ${day(e.entry_date)}`, `الفرع: ${branchName(e.branch_id)}`],
+        ['م', 'الحساب', 'مركز التكلفة', 'مدين', 'دائن', 'ملاحظة'],
+        lines.map((l) => [l.line_no, accLabel(l.account_id), centerLabel(l.cost_center_id), Number(l.amount) > 0 ? Number(l.amount) : 0, Number(l.amount) < 0 ? -Number(l.amount) : 0, l.memo || '']));
+    };
     mount(page, [
       backButton(),
       h('section.qd-card.qd-inv-wb', {},
@@ -329,14 +362,16 @@ registerPage('journal', (container) => {
             reversedByNumber ? h('span.qd-chip.qd-chip-danger', {}, `معكوس بـ${reversedByNumber}`) : null,
             reversesNumber ? h('span.qd-chip', {}, `يعكس ${reversesNumber}`) : null),
           h('div.qd-inv-wbtools', {},
+            h('button.qd-btn-secondary', { type: 'button', on: { click: printEntryA4 } }, 'طباعة A4'),
+            h('button.qd-btn-secondary', { type: 'button', on: { click: exportEntryCsv } }, 'تصدير CSV'),
             sourceDocLink(e.source_type, e.source_id),
             canReverse ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => reverse(e, note) } }, 'عكس القيد') : null)),
         h('div.qd-inv-wbhdr', {},
           ...[['الفرع', branchName(e.branch_id)], ['التاريخ', day(e.entry_date)], ['البيان', e.description || '—'], ['السبب', e.reason || '—']]
             .map(([k, v]) => h('div.qd-inv-field', {}, h('span', {}, k), h('b', {}, v)))),
         h('div.qd-table-wrap', {}, h('table.qd-table.qd-inv-lines', {},
-          h('thead', {}, h('tr', {}, ...['م', 'الحساب', 'مدين', 'دائن', 'ملاحظة'].map((t) => h('th', {}, t)))),
-          h('tbody', {}, ...lines.map((l) => h('tr', {}, h('td.qd-muted', {}, String(l.line_no)), h('td', {}, accLabel(l.account_id)),
+          h('thead', {}, h('tr', {}, ...['م', 'الحساب', 'مركز التكلفة', 'مدين', 'دائن', 'ملاحظة'].map((t) => h('th', {}, t)))),
+          h('tbody', {}, ...lines.map((l) => h('tr', {}, h('td.qd-muted', {}, String(l.line_no)), h('td', {}, accLabel(l.account_id)), h('td', {}, centerLabel(l.cost_center_id)),
             h('td', {}, Number(l.amount) > 0 ? money(l.amount) : '—'), h('td', {}, Number(l.amount) < 0 ? money(-Number(l.amount)) : '—'), h('td', {}, l.memo || '')))))),
         note,
         h('div.qd-inv-wbfoot', {}, h('div', {}, h('span.qd-muted', {}, 'السطور '), h('b', {}, String(lines.length))),

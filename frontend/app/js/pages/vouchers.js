@@ -13,6 +13,7 @@ import { toast } from '../components/toast.js';
 import { errorBox } from '../components/form.js';
 import { reasonDialog } from '../components/doc-lines.js';
 import { journalSourceButton } from '../components/journal-link.js';
+import { printReport } from './report-common.js';
 import { accountingError } from '../labels.js';
 import { money } from '../format.js';
 import { today, amountText, amountNumber, milli, fromMilli, accountOptions, branchName, branchOptions, filterChips } from './accounting-common.js';
@@ -392,6 +393,15 @@ registerPage('vouchers', (container) => {
       h('section.qd-card.qd-inv-wb', {},
         h('div.qd-inv-wbtop', {}, h('div.qd-inv-wbtitle', {}, h('b', {}, KIND[row.kind] || row.kind), h('span.qd-code', { dir: 'ltr' }, row.number), chip(STATUS, row.status)),
           h('div.qd-inv-wbtools', {},
+            h('button.qd-btn-secondary', { type: 'button', on: { click: () => {
+              const tbl = splits.length
+                ? h('table.qd-table', {},
+                  h('thead', {}, h('tr', {}, ...['م', 'الخزينة', 'المبلغ', 'الطريقة', 'المرجع'].map((t) => h('th', {}, t)))),
+                  h('tbody', {}, ...splits.map((s, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, tn.get(s.treasury_id) || '—'), h('td', {}, money(s.amount)), h('td', {}, CHANNEL[s.channel] || s.channel || ''), h('td', {}, s.reference || '')))))
+                : h('table.qd-table', {},
+                  h('tbody', {}, ...[['الطرف / الحساب', row.party_name || row.account_name || '—'], ['المبلغ', amountIn(row.amount, row.currency)], ['البيان', row.description || p?.reason || '—']].map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v)))));
+              printReport({ title: `${KIND[row.kind] || row.kind} ${row.number || ''}`, period: `التاريخ: ${day(row.doc_date)} · المبلغ: ${amountIn(row.amount, row.currency)}`, scope: `${branchName(row.branch_id)} · ${row.party_name || row.account_name || ''}`, table: tbl });
+            } } }, 'طباعة A4'),
             journalSourceButton({ type: row.source === 'account_voucher' ? 'account_voucher' : 'payment', id: row.id }),
             canReverse ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => reverse(row, note) } }, 'عكس السند') : null)),
         h('div.qd-inv-wbhdr', {}, info('الفرع', branchName(row.branch_id)), info('التاريخ', day(row.doc_date)), info('الطرف أو الحساب', row.party_name || row.account_name),

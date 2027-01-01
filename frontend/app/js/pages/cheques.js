@@ -239,6 +239,7 @@ registerPage('cheques', (container) => {
         field('الحساب المقابل', sel('counter_account', accountOptions(lk.accounts, f.counter_account))),
         field('الجهة (اختياري)', sel('party', partyOptions(lk.parties, f.party, '— بدون جهة محددة —'))),
         field('الخزينة / البنك للتحصيل', sel('treasury', treasuryOptions(lk.treasuries, f.treasury, { placeholder: '— يُحدد عند التحصيل —' }))),
+        field('العملة', sel('currency', [...new Set(['LYD', 'USD', 'EUR', ...(lk.treasuries || []).map((t) => t.currency).filter(Boolean)])].map((c) => [c, c]))),
         field('تاريخ التحرير', inp('issue_date', { type: 'date' })),
         field('تاريخ الاستحقاق (للورقة الأولى)', inp('due_date', { type: 'date' })),
         field('مبلغ الورقة الواحدة', inp('amount', { type: 'number', step: '0.001', min: '0.001', dir: 'ltr', placeholder: '0.000', required: true })),

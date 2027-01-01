@@ -9,6 +9,7 @@ import { registerPage } from '../router.js';
 import { renderTable } from '../components/table.js';
 import { openDialog, confirmDialog } from '../components/dialog.js';
 import { journalSourceButton } from '../components/journal-link.js';
+import { companyName, downloadCsv, printReport } from './report-common.js';
 import { toast } from '../components/toast.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
 import { dateOnly } from '../format.js';
@@ -160,6 +161,17 @@ registerPage('transfers', (container) => {
       (s === 'transit' || s === 'partial') && canReceive ? b('إقفال بفقد الباقي', closeLost, { danger: true }) : null,
       (s === 'pending' || s === 'approved') && canCreate ? b('إلغاء الفاتورة', cancel, { danger: true }) : null,
       ['transit', 'partial', 'received', 'closed'].includes(s) && doc.id ? journalSourceButton({ type: 'stock_document', id: doc.dispatch_doc_id || doc.id }) : null,
+      b('طباعة A4', () => {
+        const tbl = h('table.qd-table', {},
+          h('thead', {}, h('tr', {}, ...['م', 'الصنف', 'المطلوب', 'المُرسَل', 'المُستلَم', 'المفقود'].map((t) => h('th', {}, t)))),
+          h('tbody', {}, ...(doc.lines || []).map((l, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, l.label ? `${l.name} — ${l.label}` : l.name), h('td', {}, qty(l.qty)), h('td', {}, qty(l.dispatched)), h('td', {}, qty(l.received)), h('td', {}, qty(l.lost || 0))))));
+        printReport({ title: `فاتورة مناقلة ${doc.number || ''}`, period: `من: ${doc.fromName || ''} ← إلى: ${doc.toName || ''}`, scope: `الحالة: ${doc.status || ''}`, table: tbl });
+      }),
+      b('تصدير CSV', () => {
+        downloadCsv(`transfer-${doc.number || doc.id}.csv`, [companyName(), `مناقلة مخزنية ${doc.number || ''}`, `من: ${doc.fromName || ''}`, `إلى: ${doc.toName || ''}`],
+          ['م', 'الصنف', 'الرمز', 'المطلوب', 'المُرسَل', 'المُستلَم', 'المفقود'],
+          (doc.lines || []).map((l, i) => [i + 1, l.label ? `${l.name} — ${l.label}` : l.name, l.code || '', Number(l.qty || 0), Number(l.dispatched || 0), Number(l.received || 0), Number(l.lost || 0)]));
+      }),
     ];
   }
 

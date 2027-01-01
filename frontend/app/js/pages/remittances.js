@@ -10,6 +10,8 @@ import { money, dateOnly } from '../format.js';
 import { base, num } from './inventory-common.js';
 import { field } from './finance-common.js';
 import { run, orderError } from './orders.js';
+import { reasonDialog } from '../components/doc-lines.js';
+import { companyName, downloadCsv, printReport } from './report-common.js';
 
 const REM_ERR = {
   REMITTANCE_SEALED: 'كشف التوريد مرحّل أو ملغى ولا يمكن تعديله.',
@@ -23,6 +25,7 @@ const REM_ERR = {
   INVALID_EXCEPTION_ACTION: 'هذا الإجراء غير متاح لهذا النوع من الاستثناء.',
   NOT_A_SHORTAGE: 'هذا الاستثناء ليس عجزاً.',
   COURIER_MISMATCH: 'الشحنة المختارة لا تتبع هذه الشركة أو المندوب.',
+  REMITTANCE_HAS_CLOSED_EXCEPTIONS: 'لا يمكن عكس كشف توريد تم تنفيذ معالجات محاسبية مغلقة (شطب/رد/إيراد) على استثناءاته.',
 };
 
 function remError(e) {
@@ -32,7 +35,7 @@ function remError(e) {
   return orderError(e);
 }
 
-const REM_STATUS = { draft: 'مسودة', settled: 'مرحّل', cancelled: 'ملغى' };
+const REM_STATUS = { draft: 'مسودة', settled: 'مرحّل', cancelled: 'ملغى', reversed: 'معكوس' };
 const MATCH_LABEL = {
   matched: 'مطابق',
   short: 'عجز',
@@ -253,12 +256,60 @@ registerPage('remittances', (container) => {
         },
       }, 'إلغاء المسودة') : null;
 
+      const reverseBtn = data.status === 'settled' && canSettle ? h('button.qd-btn-danger', {
+        type: 'button',
+        on: {
+          click: async () => {
+            const reason = await reasonDialog({
+              title: `عكس كشف توريد ${data.number}`,
+              message: 'يُعكس قيد التوريد وتُفك تسوية الشحنات لتعود قابلة لإعادة التوريد. يُطلب رمز التحقق.',
+              confirmLabel: 'عكس الكشف',
+              danger: true,
+            });
+            if (!reason) return;
+            const r = await run('courier.reverse_remittance', { remittance: data.id, reason }, msg, { mfa: true });
+            if (!r.ok) { mount(msg, [errorBox(remError(r.error))]); return; }
+            toast('تم عكس كشف التوريد وإعادة فتح الشحنات.');
+            close();
+            load();
+          },
+        },
+      }, 'عكس الكشف') : null;
+
+      const exportRemCsv = () => {
+        downloadCsv(`remittance-${data.number || data.id}.csv`,
+          [companyName(), `كشف توريد ${data.number}`, `الشركة: ${data.courierName || ''}`, `التاريخ: ${dateOnly(data.date)} · الصافي: ${money(data.net)}`],
+          ['#', 'الشحنة / البوليصة', 'المتوقع', 'المورَّد', 'الفرق', 'المطابقة'],
+          (data.lines || []).map((l) => [l.line, l.shipmentNumber || l.waybill || '', Number(l.expected || 0), Number(l.reported || 0), Number(l.variance || 0), MATCH_LABEL[l.matchStatus] || l.matchStatus]));
+      };
+      const printRemA4 = () => {
+        const tbl = h('table.qd-table', {},
+          h('thead', {}, h('tr', {}, ...['#', 'الشحنة / البوليصة', 'المتوقع', 'المورَّد', 'الفرق', 'المطابقة'].map((x) => h('th', {}, x)))),
+          h('tbody', {}, ...(data.lines || []).map((l) => h('tr', {},
+            h('td', {}, String(l.line)), h('td', {}, l.shipmentNumber || l.waybill || '—'),
+            h('td', {}, money(l.expected)), h('td', {}, money(l.reported)),
+            h('td', {}, money(l.variance)), h('td', {}, MATCH_LABEL[l.matchStatus] || l.matchStatus)))));
+        printReport({
+          title: `كشف توريد ${data.number} — ${data.courierName || ''}`,
+          period: `التاريخ: ${dateOnly(data.date)} · الحالة: ${REM_STATUS[data.status] || data.status}`,
+          scope: `إجمالي ${money(data.gross)} · عمولة ${money(data.commission)} · رسوم ${money(data.fees)} · صافي ${money(data.net)}`,
+          table: tbl,
+        });
+      };
+
       mount(panel, [
         h('div.qd-inv-wbtop', {},
           h('h2', {}, `كشف توريد ${data.number}`),
-          data.entry && hasAny(['accounting.rules.manage', 'reports.finance'])
-            ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => { close(); location.hash = `#/accounting/journal?entry=${data.entry}`; } } }, 'عرض القيد المحاسبي')
-            : null),
+          h('div.qd-inv-wbtools', {},
+            data.entry && hasAny(['accounting.rules.manage', 'reports.finance'])
+              ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => { close(); location.hash = `#/accounting/journal?entry=${data.entry}`; } } }, 'عرض القيد')
+              : null,
+            data.reversalEntry && hasAny(['accounting.rules.manage', 'reports.finance'])
+              ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => { close(); location.hash = `#/accounting/journal?entry=${data.reversalEntry}`; } } }, 'قيد العكس')
+              : null,
+            h('button.qd-btn-secondary', { type: 'button', on: { click: printRemA4 } }, 'طباعة A4'),
+            h('button.qd-btn-secondary', { type: 'button', on: { click: exportRemCsv } }, 'تصدير CSV'))),
+        data.reversalReason ? h('p.qd-muted', {}, `سبب العكس: ${data.reversalReason}`) : null,
         h('div.qd-or-kvgrid', {},
           h('div.qd-or-kv', {}, h('span', {}, 'الشركة / المندوب'), h('b', {}, data.courierName)),
           h('div.qd-or-kv', {}, h('span', {}, 'الخزينة'), h('b', {}, data.treasuryName)),
@@ -281,7 +332,7 @@ registerPage('remittances', (container) => {
             h('td', {}, money(l.variance)),
             h('td', {}, h('span', { class: badgeClass(l.matchStatus) }, MATCH_LABEL[l.matchStatus] || l.matchStatus))))))),
         msg,
-        h('div.qd-dialog-actions', {}, settleBtn, cancelBtn, h('button.qd-btn', { type: 'button', on: { click: close } }, 'إغلاق')),
+        h('div.qd-dialog-actions', {}, settleBtn, cancelBtn, reverseBtn, h('button.qd-btn', { type: 'button', on: { click: close } }, 'إغلاق')),
       ]);
     });
   }

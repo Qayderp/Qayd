@@ -15,6 +15,7 @@ import { accountingError } from '../labels.js';
 import { money } from '../format.js';
 import { today, amountText, amountNumber, milli, fromMilli, branchName, branchOptions, filterChips } from './accounting-common.js';
 import { chip, loadTreasuries, loadParties, treasuryOptions, partyOptions, searchBar, query, runCommand, field, info, backTo, readOne, base, day, loadAll } from './finance-common.js';
+import { companyName, downloadCsv, printReport } from './report-common.js';
 
 const STATUS = { draft: ['مسودة', 'qd-chip-warn'], submitted: ['بانتظار الموافقة', 'qd-chip-info'], pending_approval: ['بانتظار الموافقة', 'qd-chip-info'], posted: ['مُرحَّل', 'qd-chip-success'], reversed: ['معكوس', 'qd-chip-danger'] };
 const SETTLE = { cash: 'نقداً من خزينة', credit: 'آجلاً على مورد' };
@@ -33,9 +34,19 @@ registerPage('expenses', (container) => {
     doc = null;
     const box = h('div');
     const reload = () => table.reload();
+    const exportExpCsv = () => {
+      const rows = table.getRows();
+      if (!rows.length) { toast('لا مصروفات للتصدير.'); return; }
+      downloadCsv(`expenses-${today()}.csv`,
+        [companyName(), 'سجل المصروفات', `التاريخ: ${today()}`, `عدد السطور: ${rows.length}`],
+        ['الرقم', 'الحساب', 'التاريخ', 'البيان', 'المورد', 'الإجمالي', 'السداد', 'الحالة'],
+        rows.map((e) => [e.number || 'مسودة', e.account_name || '', day(e.doc_date), e.description || '', e.party_name || '', Number(e.total ?? e.net ?? 0), SETTLE[e.settlement] || '', STATUS[e.status]?.[0] || e.status]));
+    };
     mount(page, [
       h('div.qd-inv-head', {}, h('h1', {}, 'المصروفات'),
-        hasAny(['expenses.create']) ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => openDraft(null) } }, '+ مصروف') : null),
+        h('div.qd-inv-wbtools', {},
+          h('button.qd-btn-secondary', { type: 'button', on: { click: exportExpCsv } }, 'تصدير CSV'),
+          hasAny(['expenses.create']) ? h('button.qd-btn-primary', { type: 'button', on: { click: () => openDraft(null) } }, '+ مصروف') : null)),
       searchBar(filters, reload, 'بحث برقم المستند أو المورد أو البيان'),
       filterChips([['', 'الكل'], ['draft', 'المسودات'], ['pending_approval', 'بانتظار الموافقة'], ['posted', 'المرحّلة'], ['reversed', 'المعكوسة']], status, (k) => { status = k; showList(); }),
       box,
@@ -133,7 +144,7 @@ registerPage('expenses', (container) => {
           field('الضريبة', inp('الضريبة', 'tax', { inputmode: 'decimal', dir: 'ltr' })),
           field('السداد', sel('السداد', 'settlement', Object.entries(SETTLE).map(([k, v]) => h('option', { value: k, selected: k === doc.settlement }, v)), true)),
           doc.settlement === 'cash'
-            ? field('الخزينة *', sel('الخزينة', 'treasury', treasuryOptions(lk.treasuries, doc.treasury, { branch: doc.branch, currency: 'LYD' })))
+            ? field('الخزينة *', sel('الخزينة', 'treasury', treasuryOptions(lk.treasuries, doc.treasury, { branch: doc.branch })))
             : field('المورد *', sel('المورد', 'party', partyOptions(lk.parties, doc.party, 'اختر المورد'))),
           field('البيان *', inp('البيان', 'description', { maxlength: 300 }))),
         doc.status === 'submitted' ? h('div.qd-inv-ok', {}, 'أُرسل المصروف للموافقة. يُرحَّل ويأخذ رقمه عند اعتماده.') : null,
@@ -164,8 +175,9 @@ registerPage('expenses', (container) => {
   }
   async function post() {
     if (busy || problem()) return;
+    const cur = (doc.settlement === 'cash' && lk?.treasuries?.find((t) => t.id === doc.treasury)?.currency) || 'LYD';
     const ok = await confirmDialog({ title: 'ترحيل المصروف',
-      message: `مصروف بإجمالي ${bar.total.textContent} دينار في ${branchName(doc.branch)} بتاريخ ${doc.date}. يأخذ رقمه بالتسلسل، ولا يُعدَّل بعده بل يُعكس.`, confirmLabel: 'ترحيل' });
+      message: `مصروف بإجمالي ${bar.total.textContent} ${cur} في ${branchName(doc.branch)} بتاريخ ${doc.date}. يأخذ رقمه بالتسلسل، ولا يُعدَّل بعده بل يُعكس.`, confirmLabel: 'ترحيل' });
     if (!ok) return;
     if ((doc.dirty || !doc.id) && !(await save({ quiet: true }))) return;
     if (!(await run('finance.post_draft', { draft: doc.id, version: doc.version }))) return;
@@ -187,6 +199,17 @@ registerPage('expenses', (container) => {
       h('section.qd-card.qd-inv-wb', {},
         h('div.qd-inv-wbtop', {}, h('div.qd-inv-wbtitle', {}, h('b', {}, 'مصروف'), e.number ? h('span.qd-code', { dir: 'ltr' }, e.number) : null, chip(STATUS, e.status)),
           h('div.qd-inv-wbtools', {},
+            h('button.qd-btn-secondary', { type: 'button', on: { click: () => {
+              const tbl = h('table.qd-table', {},
+                h('thead', {}, h('tr', {}, h('th', {}, 'البند'), h('th', {}, 'التفاصيل'))),
+                h('tbody', {}, ...[
+                  ['الرقم', e.number || '—'], ['الفرع', branchName(e.branch_id)], ['التاريخ', day(e.doc_date)],
+                  ['نوع المصروف', e.account_name || '—'], ['المبلغ قبل الضريبة', money(e.net)], ['الضريبة', money(e.tax || 0)],
+                  ['الإجمالي', money(e.total ?? e.net)], ['السداد', SETTLE[e.settlement] || '—'],
+                  ...(e.party_name ? [['المورد', e.party_name]] : []), ['البيان', e.description || '—'],
+                ].map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v)))));
+              printReport({ title: `سند مصروف ${e.number || ''}`, period: `التاريخ: ${day(e.doc_date)}`, scope: branchName(e.branch_id), table: tbl });
+            } } }, 'طباعة A4'),
             e.id ? journalSourceButton({ type: 'expense', id: e.id }) : null,
             canReverse ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => reverse(e, note) } }, 'عكس المصروف') : null)),
         h('div.qd-inv-wbhdr', {}, info('الفرع', branchName(e.branch_id)), info('التاريخ', day(e.doc_date)), info('نوع المصروف', e.account_name || '—'),

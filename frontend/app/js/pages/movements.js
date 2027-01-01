@@ -7,6 +7,7 @@ import { renderTable } from '../components/table.js';
 import { searchInput } from '../components/search.js';
 import { money, dateTime } from '../format.js';
 import { base, loadWarehouses, qty } from './inventory-common.js';
+import { companyName, downloadCsv, printReport } from './report-common.js';
 
 /** يمرّر صنفاً من بطاقة الصنف إلى هذا القسم (زر «حركة الصنف»). */
 export const handoff = { product: null };
@@ -28,9 +29,29 @@ registerPage('movements', async (container) => {
   const toIn = h('input', { type: 'date', value: f.to, on: { change: (e) => { f.to = e.target.value; load(); } } });
   const whBox = h('div');
   const todayIso = () => new Date().toISOString().slice(0, 10);
+  let curTable = null;
+  const exportMvCsv = () => {
+    const rows = curTable?.getRows?.() || [];
+    if (!rows.length) return;
+    downloadCsv(`stock-movements-${todayIso()}.csv`,
+      [companyName(), 'حركة الأصناف', `الفترة: ${f.from || 'البداية'} — ${f.to || 'الآن'}`, `عدد الحركات: ${rows.length}`],
+      ['الصنف', 'النوع', 'التاريخ', 'المستند', 'المخزن', 'الكمية', 'الرصيد بعدها', 'القيمة'],
+      rows.map((m) => [m.label ? `${m.name} — ${m.label}` : m.name, m.type_name || '', dateTime(m.at), m.number || '', m.warehouse || '', Number(m.qty || 0), m.on_hand_after == null ? '' : Number(m.on_hand_after), m.value == null ? '' : Number(m.value)]));
+  };
+  const printMvA4 = () => {
+    const rows = curTable?.getRows?.() || [];
+    if (!rows.length) return;
+    const tbl = h('table.qd-table', {},
+      h('thead', {}, h('tr', {}, ...['الصنف', 'النوع', 'التاريخ', 'المستند', 'المخزن', 'الكمية', 'القيمة'].map((t) => h('th', {}, t)))),
+      h('tbody', {}, ...rows.map((m) => h('tr', {}, h('td', {}, m.label ? `${m.name} — ${m.label}` : m.name), h('td', {}, m.type_name || ''), h('td', {}, dateTime(m.at)), h('td', {}, m.number || ''), h('td', {}, m.warehouse || ''), h('td', {}, qty(m.qty)), h('td', {}, m.value == null ? '' : money(m.value))))));
+    printReport({ title: 'حركة الأصناف', period: `الفترة: ${f.from || 'الكل'} — ${f.to || 'الآن'}`, scope: `عدد السطور: ${rows.length}`, table: tbl });
+  };
 
   mount(container, h('div.qd-page', {},
-    h('div.qd-inv-head', {}, h('h1', {}, 'حركة الأصناف')),
+    h('div.qd-inv-head', {}, h('h1', {}, 'حركة الأصناف'),
+      h('div.qd-inv-wbtools', {},
+        h('button.qd-btn-secondary', { type: 'button', on: { click: printMvA4 } }, 'طباعة A4'),
+        h('button.qd-btn-secondary', { type: 'button', on: { click: exportMvCsv } }, 'تصدير CSV'))),
     h('section.qd-card.qd-inv-mvf', {}, itemBox, whBox, select('نوع الحركة', TYPES, 'type', 'كل الأنواع'),
       h('label.qd-inv-field', {}, h('span', {}, 'من'), fromIn),
       h('label.qd-inv-field', {}, h('span', {}, 'إلى'), toIn),
@@ -88,7 +109,7 @@ registerPage('movements', async (container) => {
       ...(single ? [{ key: 'on_hand_after', label: 'الرصيد بعدها', render: (m) => h('b', {}, qty(m.on_hand_after)) }] : []),
       { key: 'value', label: 'القيمة', render: (m) => (m.value == null ? '' : money(m.value)) },
     ];
-    renderTable(tableBox, { columns, fetchPage: (after) => list(url(), { after }), emptyTitle: 'لا حركات بهذه الشروط' });
+    curTable = renderTable(tableBox, { columns, fetchPage: (after) => list(url(), { after }), emptyTitle: 'لا حركات بهذه الشروط' });
     note.textContent = single ? 'الرصيد بعد كل حركة يظهر لأنك اخترت صنفاً ومخزناً.' : 'اختر صنفاً ومخزناً ليظهر الرصيد بعد كل حركة.';
   }
 
