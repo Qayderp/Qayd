@@ -25,11 +25,11 @@ function passwordField(labelText, input, { showHint = false } = {}) {
     },
   }, 'إظهار');
   return h('label', {},
-    h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px' },
+    h('div.qd-pass-head', {},
       h('span', {}, labelText),
       toggleBtn),
     input,
-    showHint ? h('span.qd-muted', { style: 'font-size:12px;margin-top:4px;display:block' }, '12 حرفاً على الأقل لحماية الحساب.') : null);
+    showHint ? h('span.qd-muted.qd-pass-hint', {}, '12 حرفاً على الأقل لحماية الحساب.') : null);
 }
 
 function clearLinkFromAddressBar() {

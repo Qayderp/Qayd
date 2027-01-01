@@ -29,3 +29,4 @@ tests/pg-v2/results/
 # Supabase Edge Function synced server bundle & lock
 supabase/functions/_shared/server/
 supabase/functions/*/deno.lock
+supabase/.temp/

@@ -1,7 +1,7 @@
 // R6-4 الجزء ج: المشتريات ← «الهوامش وتكلفة الاستبدال» (C7–C9) و«تقارير المشتريات» (C11)،
 // والإدارة ← «إعدادات الفواتير» و«الصلاحيات» (C10، C13). كله قراءة إلا حفظ الإعدادات. لا قيد ولا تعديل تكلفة ولا سعر بيع.
 // C14: البحث input.qsearch يحدّث صفوف الجدول وحدها فيبقى المؤشر في الحقل؛ كل جدول table.stack وخلاياه .line بـdata-l.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list, command } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -54,6 +54,7 @@ registerPage('purchase-margins', (container) => {
 
   async function load() {
     const my = ++seq;
+    if (!rows.length) mount(msg, skeleton(4));
     try {
       const got = await loadAll(`${base()}/replacement-costs${qstr({ q: st.q, alerts: st.alerts })}`);
       if (my !== seq) return;

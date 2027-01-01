@@ -436,7 +436,7 @@ registerPage('store-catalog', async (container) => {
       return h('tr', {},
         h('td', {},
           h('div.qd-store-prod-cell', {},
-            it.image_url ? h('img.qd-store-thumb', { src: it.image_url, alt: it.name, width: '44', height: '44' }) : h('span.qd-store-thumb-ph', {}, 'صورة'),
+            it.image_url ? h('img.qd-store-thumb', { src: it.image_url, alt: it.name, width: '44', height: '44', loading: 'lazy', decoding: 'async' }) : h('span.qd-store-thumb-ph', {}, 'صورة'),
             h('div', {},
               h('strong', {}, it.name),
               h('div.qd-muted', {}, `${it.code || ''} · ${it.category || 'بدون فئة'}${it.brand ? ` · ${it.brand}` : ''}`),

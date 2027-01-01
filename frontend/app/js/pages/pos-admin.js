@@ -1,6 +1,6 @@
 // الإدارة ← نقطة البيع (R6-5، P10 وP21 وP25): الأجهزة ونقاط البيع، والرمز السري، وسياسات الإجراءات، وإعدادات نقطة البيع.
 // كل تغيير بأمر من الخادم؛ الشاشة لا تقرر صلاحية ولا سعراً.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list, get } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -36,6 +36,7 @@ registerPage('pos-devices', (container) => {
   const regName = (id) => s.registers.find((r) => r.id === id)?.name || '—';
 
   async function load() {
+    mount(box, skeleton(4));
     try {
       [s.devices, s.registers] = await Promise.all([loadAll(`${cbase()}/devices`), loadAll(`${cbase()}/registers`).catch(() => [])]);
     } catch (e) { toast(posError(e), { kind: 'error' }); }
@@ -113,6 +114,7 @@ registerPage('pos-pins', (container) => {
   mount(container, page('الرمز السري', 'لكل عضو رمز من 6 أرقام يدخل به نقطة البيع وحدها؛ يمكن للعضو تعيينه بنفسه أو للمالك تعيينه/تغييره أو مسحه مباشرة من هنا عند القفل بعد 5 محاولات خاطئة.',
     h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: async () => { if (await setMyPin()) load(); } } }, 'عيّن رمزي السري')), box));
   async function load() {
+    mount(box, skeleton(4));
     try { rows = await loadAll(`${cbase()}/member-pins`); } catch (e) { rows = []; toast(posError(e), { kind: 'error' }); }
     mount(box, rows.length ? h('table.qd-table.stack.qp-pins', {}, h('thead', {}, h('tr', {}, ...['العضو', 'الرمز', 'عُيّن في', ''].map((x) => h('th', {}, x)))),
       h('tbody', {}, ...rows.map((m) => h('tr', { 'data-member': m.id },
@@ -141,6 +143,7 @@ registerPage('pos-policies', (container) => {
   let role = null;
   mount(container, page('سياسات الإجراءات', 'لكل دور ولكل إجراء حساس: مسموح، أو مسموح حتى سقف، أو بموافقة مشرف لحظية، أو ممنوع. السقف 0 يعني سقف «إعدادات نقطة البيع». الخادم يفرضها عند كل أمر.', box));
   async function load() {
+    mount(box, skeleton(4));
     try { rows = (await list(`${cbase()}/pos-policies`)).items || []; } catch (e) { rows = []; toast(posError(e), { kind: 'error' }); }
     const roles = [...new Map(rows.map((r) => [r.role_id, r])).values()];
     if (!role || !roles.some((r) => r.role_id === role)) role = roles[0]?.role_id || null;

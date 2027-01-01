@@ -105,7 +105,6 @@ function renderMfaSection(me, onChanged) {
     let busy = false;
     function paint() {
       const qr = uri ? qrSvg(uri, { label: 'رمز QR لتفعيل المصادقة الثنائية' }) : null;
-      if (qr) qr.setAttribute('style', 'width:180px;height:180px;border-radius:8px;border:1px solid var(--border,#ddd);display:block;margin:8px 0');
       mount(box, [
         h('h3', {}, icon('key'), ' تفعيل المصادقة الثنائية'),
         h('p.qd-muted', {}, 'امسح رمز QR بتطبيق المصادقة (Google Authenticator أو ما شابه) أو أضف المفتاح يدوياً:'),
@@ -210,7 +209,7 @@ function renderPasswordSection(me) {
         },
       },
         h('label', {},
-          h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px' },
+          h('div.qd-pass-head', {},
             h('span', {}, 'كلمة المرور الجديدة'),
             h('button.qd-link-btn', {
               type: 'button',
@@ -223,7 +222,7 @@ function renderPasswordSection(me) {
               },
             }, 'إظهار')),
           passwordInput,
-          h('span.qd-muted', { style: 'font-size:12px;margin-top:4px;display:block' }, '12 حرفاً على الأقل لحماية الحساب.')),
+          h('span.qd-muted.qd-pass-hint', {}, '12 حرفاً على الأقل لحماية الحساب.')),
         h('button.qd-btn-primary', { type: 'submit', disabled: busy }, busy ? 'جارٍ الحفظ...' : 'تغيير كلمة المرور'),
       ),
     ]);

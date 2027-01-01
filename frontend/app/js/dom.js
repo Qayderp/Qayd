@@ -3,7 +3,7 @@
 const ALLOWED_ATTRS = new Set([
   'id', 'role', 'tabindex', 'type', 'href', 'target', 'rel', 'name', 'value', 'placeholder', 'title',
   'for', 'autocomplete', 'inputmode', 'pattern', 'min', 'max', 'step', 'maxlength', 'minlength', 'rows', 'cols',
-  'src', 'alt', 'width', 'height', 'colspan', 'rowspan', 'scope', 'open', 'dir', 'lang', 'method', 'novalidate',
+  'src', 'alt', 'width', 'height', 'loading', 'decoding', 'colspan', 'rowspan', 'scope', 'open', 'dir', 'lang', 'method', 'novalidate',
   'draggable', 'list',
 ]);
 const BOOL_PROPS = new Set(['checked', 'disabled', 'required', 'readOnly', 'selected', 'multiple', 'autofocus']);

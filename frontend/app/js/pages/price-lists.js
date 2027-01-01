@@ -1,6 +1,6 @@
 // المبيعات ← قوائم الأسعار (R6-5، P21 وK1–K18): القوائم، وبنودها بالمتغير ووحدة التعبئة، وتعيينها، ومعاينة السعر.
 // الترتيب «الأخص يغلب» يحسبه الخادم وحده (preview_price)؛ الشاشة تعرض المرشحين والفائز كما يعيدهم.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list, get } from '../api.js';
 import { getState, hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -221,7 +221,8 @@ registerPage('price-lists', (container) => {
     paint();
   }
 
-  paint();
+  paintHead();
+  mount(body, skeleton(4));
   loadLists().then(() => paint());
 });
 

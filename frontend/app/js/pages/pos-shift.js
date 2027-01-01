@@ -1,7 +1,7 @@
 // نقطة البيع ← الوردية والدرج (R6-5، P20 وP22): شاشة المشرف داخل التطبيق.
 // طلبات الموافقة اللحظية (إصدار رمز من 6 أرقام يمليه المشرف للكاشير)، والورديات: اعتماد فرق الإغلاق فوق حد الكاشير،
 // ومراجعة فرق الافتتاح، وتفاصيل الوردية وتقرير Z بطراز الطباعة الموحد. الكاشير يعمل على شاشته بملء الشاشة.
-import { h, mount } from '../dom.js';
+import { h, mount, skeleton } from '../dom.js';
 import { list, get } from '../api.js';
 import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
@@ -62,6 +62,7 @@ registerPage('pos-shift', (container) => {
   }
 
   async function loadShifts(append = false) {
+    if (!append && !s.shifts.length) mount(shBox, skeleton(4));
     try {
       const q = s.filter ? `?status=${s.filter}` : '';
       const res = await list(`${cbase()}/pos-shifts${q}`, append && s.next ? { after: s.next } : {});
