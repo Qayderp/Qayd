@@ -23,6 +23,11 @@ import { printReturn, RETURN_STATUS, REFUND_METHOD } from '../sales-doc.js';
 import { base, loadWarehouses, loadAll, today, qty, num } from './inventory-common.js';
 import { searchBar, query, treasuryOptions, partyOptions, field, info, backTo } from './finance-common.js';
 import { posError as salesError } from './pos-common.js';
+import {
+  enterDocFocus, exitDocFocus, docWindowControls,
+  saveLocalDraft, getLocalDraft, clearLocalDraft, makeDraftRef,
+  getResumeParam, consumePendingResume,
+} from '../components/doc-workspace.js';
 
 const r3 = (n) => Math.round(Number(n) * 1000) / 1000;
 const chip = (s) => h(`span.qd-chip.${RETURN_STATUS[s]?.[1] || ''}`, {}, RETURN_STATUS[s]?.[0] || s);
@@ -74,6 +79,7 @@ registerPage('sales-returns', (container) => {
   // ——— القائمة ———
   function showList() {
     doc = null;
+    exitDocFocus();
     const tableBox = h('div');
     const fchip = (key, val, label) => h(`button.qd-inv-fchip${filters[key] === val ? '.qd-on' : ''}`, { type: 'button', 'aria-pressed': filters[key] === val ? 'true' : 'false',
       on: { click: () => { filters[key] = val; showList(); } } }, label);
@@ -127,9 +133,64 @@ registerPage('sales-returns', (container) => {
     return (await list(`${base()}/return-invoice?q=${encodeURIComponent(q)}`)).invoice;
   }
 
-  async function openNew(invoiceId) {
-    await lookups();
+  const localKey = () => (doc?.id ? `return:${doc.id}` : 'return:new');
+  function persistLocal(minimized = false) {
+    if (!doc || doc.view) return;
+    if (!doc.inv && !doc.noinv) return;
+    if (!doc.draftRef) doc.draftRef = makeDraftRef('return', doc.id);
+    const serialsObj = {};
+    for (const [k, s] of Object.entries(doc.serials || {})) serialsObj[k] = [...s];
+    const cnt = picked().length;
+    const est = estimate();
+    saveLocalDraft({
+      key: localKey(),
+      kind: 'return',
+      route: '#/sales/returns',
+      draftRef: doc.draftRef,
+      summary: cnt ? `${cnt} ${cnt === 1 ? 'صنف' : 'أصناف'}${est != null ? ` · ${money(est)} د.ل` : ''}` : 'مسودة مرتجع',
+      minimized,
+      data: {
+        id: doc.id, version: doc.version, branch: doc.branch, warehouse: doc.warehouse,
+        inv: doc.inv, noinv: doc.noinv, customer: doc.customer, date: doc.date,
+        refund: doc.refund, treasury: doc.treasury, note: doc.note,
+        qty: { ...doc.qty }, serials: serialsObj, free: [...doc.free],
+      },
+    });
+    doc.savedLocallyAt = Date.now();
+  }
+  function minimizeDoc() {
+    persistLocal(true);
+    toast('صُغّر مرتجع المبيعات إلى أسفل الشاشة', { kind: 'info' });
+    doc = null;
+    showList();
+  }
+  function discardLocal() {
+    clearLocalDraft(localKey());
     doc = blank();
+    doc.draftRef = makeDraftRef('return');
+    paint();
+  }
+  function hydrateLocal(entry) {
+    const d = entry.data || {};
+    const serials = {};
+    for (const [k, arr] of Object.entries(d.serials || {})) serials[k] = new Set(arr || []);
+    return { ...blank(), ...d, serials, draftRef: entry.draftRef, restoredLocal: true, dirty: true };
+  }
+
+  async function openNew(invoiceId, { resumeEntry = null } = {}) {
+    await lookups();
+    enterDocFocus();
+    if (resumeEntry?.data) {
+      doc = hydrateLocal(resumeEntry);
+      paint();
+      return;
+    }
+    if (!invoiceId) {
+      const saved = getLocalDraft('return:new');
+      if (saved?.data) { doc = hydrateLocal(saved); paint(); return; }
+    }
+    doc = blank();
+    doc.draftRef = makeDraftRef('return');
     if (invoiceId) {
       try { doc.inv = await fetchInvoice(invoiceId); } catch (e) { toast(e.code === 'NOT_FOUND' ? 'الفاتورة غير متاحة للإرجاع.' : salesError(e), { kind: 'error' }); }
     }
@@ -138,11 +199,14 @@ registerPage('sales-returns', (container) => {
 
   async function openDoc(id) {
     await lookups();
+    enterDocFocus();
     try {
       const r = (await list(`${base()}/sales-returns/${id}`)).sales_return;
       if (r.status === 'posted') { doc = { ...r, view: true }; paint(); return; }
+      const saved = getLocalDraft(`return:${r.id}`);
+      if (saved?.data) { doc = hydrateLocal(saved); doc.id = r.id; doc.version = r.version; paint(); return; }
       doc = { ...blank(), id: r.id, version: r.version, branch: r.branch, warehouse: r.warehouse, customer: r.customer || '', date: r.date, refund: r.refund || 'cash',
-        treasury: r.cashTreasury || '', note: r.note || '' };
+        treasury: r.cashTreasury || '', note: r.note || '', draftRef: makeDraftRef('return', r.id) };
       if (r.invoice) {
         doc.inv = await fetchInvoice(r.invoice);
         for (const l of r.lines || []) { doc.qty[l.line] = Number(l.qty); if (l.serials) doc.serials[l.line] = new Set(l.serials); }
@@ -154,7 +218,7 @@ registerPage('sales-returns', (container) => {
     } catch (e) { toast(salesError(e), { kind: 'error' }); showList(); }
   }
 
-  const touch = () => { doc.dirty = true; };
+  const touch = () => { doc.dirty = true; doc.restoredLocal = false; persistLocal(false); };
   const picked = () => (doc.inv ? doc.inv.lines.filter((l) => Number(doc.qty[l.line] || 0) > 0) : doc.free.filter((l) => l.qty > 0));
   const estimate = () => (doc.inv ? r3(picked().reduce((s, l) => s + (Number(l.net) / Number(l.qty)) * Number(doc.qty[l.line]) * (1 - Number(doc.inv.discountPct || 0) / 100), 0)) : null);
   const cashTreasuries = () => treasuries.filter((t) => t.branch_id === doc.branch && t.kind !== 'terminal');
@@ -181,7 +245,7 @@ registerPage('sales-returns', (container) => {
     const nonRet = inv && picked().some((l) => l.returnable === false);
     const needReason = doc.noinv || late > 0 || nonRet;
     const sel = (options, onChange, aria) => h('select', { 'aria-label': aria, on: { change: (e) => onChange(e.target.value) } }, ...options);
-    const head = h('div.qd-si-head', {},
+    const head = h('div.qd-si-hdr', {},
       field('فرع الاستلام', sel(branches.map((b) => h('option', { value: b.id, selected: b.id === doc.branch }, b.name)), (v) => {
         doc.branch = v; if (!whOf(v).some((w) => w.id === doc.warehouse)) doc.warehouse = whOf(v)[0]?.id || ''; doc.treasury = ''; touch(); paint();
       }, 'فرع الاستلام')),
@@ -212,23 +276,41 @@ registerPage('sales-returns', (container) => {
       h('td', {}, h('input.qd-inv-mini', { inputmode: 'decimal', value: String(l.qty), 'aria-label': `كمية ${l.name}`, on: { change: (e) => { l.qty = num(e.target.value) || 0; touch(); paint(); } } })),
       h('td', {}, h('button.qd-link-btn', { type: 'button', 'aria-label': 'حذف السطر', on: { click: () => { doc.free.splice(i, 1); touch(); paint(); } } }, icon('x', { size: 14 }))));
     const est = estimate();
+    const localBanner = doc.restoredLocal ? h('div.qd-doc-local-banner', {},
+      h('span', {}, 'تم استرجاع مسودة مرتجع محفوظة محلياً تلقائياً.'),
+      h('button.qd-link-btn', { type: 'button', on: { click: discardLocal } }, 'مسح والبدء من جديد')) : null;
     mount(page, [
-      backTo('مرتجعات المبيعات', leave),
-      h('div.qd-inv-head', {}, h('h1', {}, doc.id ? 'مرتجع مبيعات (مسودة)' : 'مرتجع جديد من المكتب', ' ', chip('draft')),
-        h('div.qd-inv-wbtools', {}, doc.id ? h('button.qd-btn-secondary', { type: 'button', on: { click: remove } }, 'حذف المسودة') : null,
-          h('button.qd-btn-secondary', { type: 'button', on: { click: () => save(msg) } }, 'حفظ مسودة'),
-          h('button.qd-btn-primary', { type: 'button', on: { click: () => postDoc(msg, needReason) } }, 'ترحيل'))),
-      msg, banner, head,
-      h('div.qd-table-wrap', {}, h('table.qd-table.qd-sr-lines', {},
-        h('thead', {}, h('tr', {}, ...['الصنف', 'الوحدة', 'المباع', 'أُرجع سابقاً', 'المتبقي', 'الإرجاع', inv ? 'القيمة التقديرية' : ''].map((x) => h('th', {}, x)))),
-        h('tbody', {}, ...(inv ? inv.lines.map(invRow) : doc.free.map(freeRow)),
-          doc.noinv ? h('tr.qd-inv-entry', {}, h('td', { colspan: 7 }, h('button.qd-btn-secondary', { type: 'button', on: { click: addFree } }, icon('plus', { size: 16 }), ' أضف أصنافاً'))) : null))),
-      h('div.qd-si-foot', {},
-        h('div', {}, field('ملاحظة', h('input', { value: doc.note, maxlength: '500', 'aria-label': 'ملاحظة', on: { change: (e) => { doc.note = e.target.value; touch(); } } })),
-          inv && Number(inv.openCredit) > 0 ? h('p.qd-muted', {}, `على الفاتورة آجل غير مسدد ${money(inv.openCredit)}: يُخفَّض أولاً، والباقي يُرد.`) : null,
-          nonRet ? h('p.qd-muted', {}, 'في المختار صنف لا يُرجع: يلزمه سبب عند الترحيل.') : null),
-        h('div.qd-si-totals', {}, h('div.qd-si-grand', {}, h('span', {}, inv ? 'القيمة التقديرية' : 'القيمة'), h('b', {}, est === null ? 'عند الترحيل' : `${money(est)} د.ل`)),
-          h('p.qd-muted', {}, 'القيمة النهائية يحسبها الخادم عند الترحيل بنسبة خصم الفاتورة، والمرتجع الأخير من السطر يأخذ الباقي كله.'))),
+      h('section.qd-card.qd-inv-wb.qd-sr-wb', {},
+        h('div.qd-pi-bar', {},
+          h('div.qd-pi-ttl', {},
+            h('button.qd-link-btn.qd-doc-back', { type: 'button', on: { click: leave } }, '‹ مرتجعات المبيعات'),
+            h('b', {}, doc.id ? 'مرتجع مبيعات' : 'مرتجع جديد من المكتب'),
+            chip('draft'),
+            doc.draftRef ? h('span.qd-doc-ref', {}, doc.draftRef) : null,
+            doc.savedLocallyAt ? h('span.qd-doc-saved-tag', {}, 'محفوظة محلياً') : null),
+          h('div.qd-pi-tools', {},
+            doc.id ? h('button.qd-btn-secondary', { type: 'button', on: { click: remove } }, 'حذف المسودة') : null,
+            h('button.qd-btn-secondary', { type: 'button', on: { click: () => save(msg) } }, 'حفظ مسودة'),
+            h('button.qd-btn-primary', { type: 'button', on: { click: () => postDoc(msg, needReason) } }, 'ترحيل'),
+            docWindowControls({ onMinimize: minimizeDoc, onClose: leave }))),
+        localBanner,
+        head,
+        h('div.qd-si-body', {},
+          msg, banner,
+          h('div.qd-table-wrap', {}, h('table.qd-table.qd-sr-lines', {},
+            h('thead', {}, h('tr', {}, ...['الصنف', 'الوحدة', 'المباع', 'أُرجع سابقاً', 'المتبقي', 'الإرجاع', inv ? 'القيمة التقديرية' : ''].map((x) => h('th', {}, x)))),
+            h('tbody', {}, ...(inv ? inv.lines.map(invRow) : doc.free.map(freeRow)),
+              doc.noinv ? h('tr.qd-inv-entry', {}, h('td', { colspan: 7 }, h('button.qd-btn-secondary', { type: 'button', on: { click: addFree } }, icon('plus', { size: 16 }), ' أضف أصنافاً'))) : null))),
+          h('div.qd-si-foot', {},
+            h('div', {}, field('ملاحظة', h('input', { value: doc.note, maxlength: '500', 'aria-label': 'ملاحظة', on: { change: (e) => { doc.note = e.target.value; touch(); } } })),
+              inv && Number(inv.openCredit) > 0 ? h('p.qd-muted', {}, `على الفاتورة آجل غير مسدد ${money(inv.openCredit)}: يُخفَّض أولاً، والباقي يُرد.`) : null,
+              nonRet ? h('p.qd-muted', {}, 'في المختار صنف لا يُرجع: يلزمه سبب عند الترحيل.') : null),
+            h('div.qd-si-totals', {},
+              h('p.qd-muted', {}, 'القيمة النهائية يحسبها الخادم عند الترحيل بنسبة خصم الفاتورة، والمرتجع الأخير من السطر يأخذ الباقي كله.')))),
+        h('div.qd-inv-wbfoot', {},
+          h('div', {}, h('span.qd-muted', {}, 'الأصناف المختارة '), h('b', {}, String(picked().length))),
+          picked().length ? h('div.qd-inv-ok', {}, 'جاهز للحفظ أو الترحيل.') : h('div.qd-muted', {}, 'أضف أصنافاً أو حدد كمية الإرجاع.'),
+          h('div.qd-inv-total', {}, h('span', {}, inv ? 'القيمة التقديرية' : 'القيمة'), h('b', {}, est === null ? 'عند الترحيل' : `${money(est)} د.ل`)))),
     ]);
   }
 
@@ -254,9 +336,12 @@ registerPage('sales-returns', (container) => {
     if (!doc.inv && !doc.customer) { mount(msg, errorBox('المرتجع بلا فاتورة يحتاج زبوناً.')); return null; }
     const r = await run('sales.return_save', payload(), msg);
     if (!r.ok) return null;
+    const prevKey = localKey();
     doc.id = r.result.id;
     doc.version = r.result.version;
     doc.dirty = false;
+    clearLocalDraft(prevKey);
+    clearLocalDraft(localKey());
     if (!quiet) toast('حُفظت مسودة المرتجع بلا رقم', { kind: 'success' });
     return r.result;
   }
@@ -280,6 +365,8 @@ registerPage('sales-returns', (container) => {
       r = await run('sales.return_post', { return: doc.id, version: doc.version, reason }, msg, { quiet: true });
     }
     if (!r.ok) { if (!r.unknown) mount(msg, errorBox(salesError(r.error))); return; }
+    clearLocalDraft(localKey());
+    clearLocalDraft('return:new');
     toast('رُحّل المرتجع', { kind: 'success' });
     openDoc(doc.id);
   }
@@ -288,7 +375,7 @@ registerPage('sales-returns', (container) => {
     const ok = await confirmDialog({ title: 'حذف المسودة؟', message: 'تُحذف المسودة نهائياً، ولا أثر لها في الترقيم.', confirmLabel: 'احذف', danger: true });
     if (!ok) return;
     const r = await run('sales.return_delete', { return: doc.id, version: doc.version }, null);
-    if (r.ok) { toast('حُذفت المسودة'); showList(); }
+    if (r.ok) { clearLocalDraft(localKey()); toast('حُذفت المسودة'); showList(); }
   }
 
   async function leave() {
@@ -299,30 +386,44 @@ registerPage('sales-returns', (container) => {
   function paintPosted() {
     const r = doc;
     mount(page, [
-      backTo('مرتجعات المبيعات', showList),
-      h('div.qd-inv-head', {}, h('h1', {}, 'مرتجع مبيعات ', h('span.qd-code', { dir: 'ltr' }, r.number || ''), ' ', chip('posted'), r.late ? h('span.qd-chip.qd-chip-warn', {}, ' متأخر') : null),
-        h('div.qd-inv-wbtools', {}, journalEntryLink(r.entry), ...printButtons(r))),
-      h('div.qd-si-head', {}, info('التاريخ', r.date), info('القناة', `${CHANNEL[r.channel] || r.channel}${r.registerName ? ` · ${r.registerName}` : ''}`),
-        info('الفاتورة الأصلية', r.invoiceNumber || 'بلا فاتورة'), info('الزبون', r.customerName || 'زبون نقدي'), info('فرع الاستلام', r.branchName),
-        info('المندوب', r.repName || '—'), r.exchangeInvoice ? info('فاتورة الاستبدال', r.exchangeInvoice.number) : null, info('رحّله', r.cashier || '—'),
-        r.note ? info('ملاحظة', r.note) : null),
-      h('div.qd-table-wrap', {}, h('table.qd-table', {},
-        h('thead', {}, h('tr', {}, ...['م', 'الصنف', 'الوحدة', 'الكمية', 'السعر', 'حصة الخصم', 'الصافي', 'الفحص'].map((x) => h('th', {}, x)))),
-        h('tbody', {}, ...(r.lines || []).map((l, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, `${l.name}${l.label ? ` · ${l.label}` : ''}`, l.returnable === false ? h('span.qd-chip.qd-chip-danger', {}, ' لا يُرجع') : null),
-          h('td', {}, l.unit), h('td', {}, qty(l.qty)), h('td', {}, money(l.price)), h('td', {}, Number(l.lineDiscount) + Number(l.invoiceDiscountShare) ? money(Number(l.lineDiscount) + Number(l.invoiceDiscountShare)) : '—'),
-          h('td', {}, money(l.net)), h('td', {}, Number(l.inspected) >= Number(l.baseQty) ? h('span.qd-chip.qd-chip-success', {}, 'فُحص') : h('span.qd-chip.qd-chip-warn', {}, `ينتظر ${qty(Number(l.baseQty) - Number(l.inspected))}`))))))),
-      h('div.qd-si-foot', {},
-        h('div', {}, h('h3', {}, 'الاسترداد'), Number(r.credit) ? info(REFUND_METHOD.credit, money(r.credit)) : null,
-          Number(r.storeCredit) ? info(REFUND_METHOD.store_credit, money(r.storeCredit)) : null,
-          ...(r.refunds || []).filter((f) => f.method === 'cash').map((f) => info(r.exchange ? 'حُسب من البديل' : 'نقداً', `${money(f.amount)}${f.treasuryName ? ` · ${f.treasuryName}` : ''}`)),
-          Number(r.rounding) ? info('تقريب النقد', money(r.rounding)) : null),
-        h('div.qd-si-totals', {}, info('الإجمالي قبل الخصم', money(r.gross)), Number(r.discount) ? info('حصة الخصم', `−${money(r.discount)}`) : null,
-          h('div.qd-si-grand', {}, h('span', {}, 'قيمة المرتجع'), h('b', {}, `${money(r.total)} د.ل`)),
-          h('p.qd-muted', {}, 'المرتجع المرحّل مختوم، وبضاعته في مخزن الفحص حتى يُفحص.'))),
+      h('section.qd-card.qd-inv-wb.qd-sr-wb', {},
+        h('div.qd-pi-bar', {},
+          h('div.qd-pi-ttl', {},
+            h('button.qd-link-btn.qd-doc-back', { type: 'button', on: { click: showList } }, '‹ مرتجعات المبيعات'),
+            h('b', {}, 'مرتجع مبيعات'),
+            chip('posted'),
+            r.number ? h('span.qd-code', { dir: 'ltr' }, r.number) : null,
+            r.late ? h('span.qd-chip.qd-chip-warn', {}, 'متأخر') : null),
+          h('div.qd-pi-tools', {},
+            journalEntryLink(r.entry), ...printButtons(r),
+            docWindowControls({ onClose: showList, canMinimize: false }))),
+        h('div.qd-si-hdr', {}, info('التاريخ', r.date), info('القناة', `${CHANNEL[r.channel] || r.channel}${r.registerName ? ` · ${r.registerName}` : ''}`),
+          info('الفاتورة الأصلية', r.invoiceNumber || 'بلا فاتورة'), info('الزبون', r.customerName || 'زبون نقدي'), info('فرع الاستلام', r.branchName),
+          info('المندوب', r.repName || '—'), r.exchangeInvoice ? info('فاتورة الاستبدال', r.exchangeInvoice.number) : null, info('رحّله', r.cashier || '—'),
+          r.note ? info('ملاحظة', r.note) : null),
+        h('div.qd-si-body', {},
+          h('div.qd-table-wrap', {}, h('table.qd-table', {},
+            h('thead', {}, h('tr', {}, ...['م', 'الصنف', 'الوحدة', 'الكمية', 'السعر', 'حصة الخصم', 'الصافي', 'الفحص'].map((x) => h('th', {}, x)))),
+            h('tbody', {}, ...(r.lines || []).map((l, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, `${l.name}${l.label ? ` · ${l.label}` : ''}`, l.returnable === false ? h('span.qd-chip.qd-chip-danger', {}, ' لا يُرجع') : null),
+              h('td', {}, l.unit), h('td', {}, qty(l.qty)), h('td', {}, money(l.price)), h('td', {}, Number(l.lineDiscount) + Number(l.invoiceDiscountShare) ? money(Number(l.lineDiscount) + Number(l.invoiceDiscountShare)) : '—'),
+              h('td', {}, money(l.net)), h('td', {}, Number(l.inspected) >= Number(l.baseQty) ? h('span.qd-chip.qd-chip-success', {}, 'فُحص') : h('span.qd-chip.qd-chip-warn', {}, `ينتظر ${qty(Number(l.baseQty) - Number(l.inspected))}`))))))),
+          h('div.qd-si-foot', {},
+            h('div', {}, h('h3', {}, 'الاسترداد'), Number(r.credit) ? info(REFUND_METHOD.credit, money(r.credit)) : null,
+              Number(r.storeCredit) ? info(REFUND_METHOD.store_credit, money(r.storeCredit)) : null,
+              ...(r.refunds || []).filter((f) => f.method === 'cash').map((f) => info(r.exchange ? 'حُسب من البديل' : 'نقداً', `${money(f.amount)}${f.treasuryName ? ` · ${f.treasuryName}` : ''}`)),
+              Number(r.rounding) ? info('تقريب النقد', money(r.rounding)) : null),
+            h('div.qd-si-totals', {}, info('الإجمالي قبل الخصم', money(r.gross)), Number(r.discount) ? info('حصة الخصم', `−${money(r.discount)}`) : null,
+              h('p.qd-muted', {}, 'المرتجع المرحّل مختوم، وبضاعته في مخزن الفحص حتى يُفحص.')))),
+        h('div.qd-inv-wbfoot', {},
+          h('div', {}, h('span.qd-muted', {}, 'عدد البنود '), h('b', {}, String((r.lines || []).length))),
+          h('div.qd-inv-ok', {}, 'مُرحَّل ومختوم.'),
+          h('div.qd-inv-total', {}, h('span', {}, 'قيمة المرتجع'), h('b', {}, `${money(r.total)} د.ل`)))),
     ]);
   }
 
-  if (hashParam('open')) openDoc(hashParam('open'));
+  const resumed = consumePendingResume('return') || (getResumeParam() ? getLocalDraft(getResumeParam()) : null);
+  if (resumed?.kind === 'return') openNew(null, { resumeEntry: resumed });
+  else if (hashParam('open')) openDoc(hashParam('open'));
   else if (hashParam('invoice') && canReturn) openNew(hashParam('invoice'));
   else showList();
 });

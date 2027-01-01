@@ -19,6 +19,11 @@ import { money, dateOnly, dateTime } from '../format.js';
 import { printPurchaseDoc, printMenuItems } from '../print-doc.js';
 import { base, loadWarehouses, loadAll, today, qty, num, trackingChip } from './inventory-common.js';
 import { searchBar, query, treasuryOptions } from './finance-common.js';
+import {
+  enterDocFocus, exitDocFocus, docWindowControls,
+  saveLocalDraft, getLocalDraft, clearLocalDraft, makeDraftRef,
+  getResumeParam, consumePendingResume,
+} from '../components/doc-workspace.js';
 
 const STATUS = { draft: ['مسودة', 'qd-chip-warn'], posted: ['مُرحَّلة', 'qd-chip-success'], reversed: ['معكوسة', 'qd-chip-danger'] };
 const statusChip = (s) => h(`span.qd-chip.${STATUS[s]?.[1] || ''}`, {}, STATUS[s]?.[0] || s);
@@ -112,6 +117,7 @@ registerPage('purchase-invoices', (container) => {
   // ——— القائمة ———
   function showList() {
     doc = null;
+    exitDocFocus();
     const tableBox = h('div');
     const chips = h('div.qd-inv-filters', {}, ...[['', 'الكل'], ['draft', 'المسودات'], ['posted', 'المُرحَّلة'], ['reversed', 'المعكوسة']].map(([k, l]) => h(`button.qd-inv-fchip${filters.status === k ? '.qd-on' : ''}`, {
       type: 'button', 'aria-pressed': filters.status === k ? 'true' : 'false', on: { click: () => { filters.status = k; showList(); } },
@@ -163,11 +169,66 @@ registerPage('purchase-invoices', (container) => {
     };
   }
 
-  async function openDoc(id, { copyOf = null } = {}) {
+  const localKey = () => (doc?.id ? `purchase:${doc.id}` : 'purchase:new');
+  function persistLocal(minimized = false) {
+    if (!doc || doc.status !== 'draft') return;
+    if (!doc.draftRef) doc.draftRef = makeDraftRef('purchase', doc.id);
+    const T = totals();
+    const n = doc.lines.length;
+    saveLocalDraft({
+      key: localKey(),
+      kind: 'purchase',
+      route: '#/purchases/invoices',
+      draftRef: doc.draftRef,
+      summary: n ? `${n} ${n === 1 ? 'صنف' : 'أصناف'} · ${money(T.total)} ${curName(doc.currency)}` : 'مسودة شراء',
+      minimized,
+      data: {
+        id: doc.id, version: doc.version, warehouse: doc.warehouse, branch: doc.branch,
+        supplier: doc.supplier, supplierName: doc.supplierName || '', date: doc.date, due: doc.due,
+        currency: doc.currency, basis: doc.basis, rate: Number.isFinite(doc.rate) ? doc.rate : null,
+        rateRef: doc.rateRef, supplierNo: doc.supplierNo, settlement: doc.settlement,
+        treasury: doc.treasury, note: doc.note,
+        lines: doc.lines.map((l) => ({
+          variant: l.variant, unit: l.unit, unitName: l.unitName, factor: l.factor, baseUnit: l.baseUnit,
+          name: l.name, label: l.label, code: l.code, qty: Number.isFinite(l.qty) ? l.qty : null,
+          bonus: l.bonus, price: Number.isFinite(l.price) ? l.price : null, disc: l.disc, tax: l.tax,
+          warehouse: l.warehouse, note: l.note, tracking: l.tracking, expiry: l.expiry,
+          lots: l.lots || [], serials: l.serials || [],
+        })),
+      },
+    });
+    doc.savedLocallyAt = Date.now();
+  }
+  function minimizeDoc() {
+    persistLocal(true);
+    toast('صُغّرت فاتورة الشراء إلى أسفل الشاشة', { kind: 'info' });
+    doc = null;
+    showList();
+  }
+  function discardLocal() {
+    clearLocalDraft(localKey());
+    doc = blankDoc();
+    doc.draftRef = makeDraftRef('purchase');
+    paint();
+  }
+  function hydrateLocal(entry) {
+    const d = entry.data || {};
+    return {
+      ...blankDoc(), ...d,
+      rate: d.rate == null ? NaN : Number(d.rate),
+      lines: (d.lines || []).map((l) => ({ ...l, units: [], qty: l.qty == null ? NaN : Number(l.qty), price: l.price == null ? NaN : Number(l.price), lastPrice: undefined, avail: undefined })),
+      draftRef: entry.draftRef, restoredLocal: true, dirty: true,
+    };
+  }
+
+  async function openDoc(id, { copyOf = null, resumeEntry = null } = {}) {
     mount(page, skeleton(5));
     try {
       await lookups();
-      if (id) {
+      enterDocFocus();
+      if (resumeEntry?.data) {
+        doc = hydrateLocal(resumeEntry);
+      } else if (id) {
         const d = await list(`${base()}/purchase-invoices/${id}`);
         doc = {
           id: d.id, version: d.version, status: d.status, number: d.number, warehouse: d.warehouse_id, branch: d.branch_id, supplier: d.supplier_id || '',
@@ -185,7 +246,9 @@ registerPage('purchase-invoices', (container) => {
           settlement: copyOf.settlement, treasury: copyOf.treasury, note: copyOf.note,
           lines: copyOf.lines.map((l) => ({ ...l, lots: [], serials: [], avail: undefined })), dirty: true };
       } else {
-        doc = blankDoc();
+        const saved = getLocalDraft('purchase:new');
+        if (saved?.data) doc = hydrateLocal(saved);
+        else { doc = blankDoc(); doc.draftRef = makeDraftRef('purchase'); }
       }
     } catch (err) {
       mount(page, [backButton(), errorBox(err.message)]);
@@ -263,7 +326,7 @@ registerPage('purchase-invoices', (container) => {
   let tab = 'lines';
   let busy = false;
   const msg = h('div');
-  const touch = () => { if (doc) doc.dirty = true; };
+  const touch = () => { if (doc) { doc.dirty = true; doc.restoredLocal = false; persistLocal(false); } };
   const whName = (id) => warehouses.find((w) => w.id === id)?.name || '—';
   const curName = (c) => (c === 'LYD' ? 'د.ل' : c);
   const ro = () => doc.status !== 'draft' || !canEdit;
@@ -308,10 +371,13 @@ registerPage('purchase-invoices', (container) => {
   }
   function paintNow() {
     const st = state();
+    const localBanner = doc.restoredLocal ? h('div.qd-doc-local-banner', {},
+      h('span', {}, 'تم استرجاع مسودة فاتورة شراء محفوظة محلياً تلقائياً.'),
+      h('button.qd-link-btn', { type: 'button', on: { click: discardLocal } }, 'مسح والبدء من جديد')) : null;
     const page2 = [
-      backButton(),
       h('section.qd-card.qd-inv-wb.qd-pi-wb', {},
         topBar(st.postable),
+        localBanner,
         header(),
         tbar(st),
         tabsBar(),
@@ -431,14 +497,24 @@ registerPage('purchase-invoices', (container) => {
       h('button.qd-btn-primary', { type: 'button', disabled: busy || !postable, 'data-post': '1', on: { click: post } }, 'ترحيل', h('span.qd-pi-kbd', {}, 'Ctrl+↵')),
     ] : [];
     return h('div.qd-pi-bar', {},
-      h('div.qd-pi-ttl', {}, h('b', {}, 'فاتورة شراء'), statusChip(doc.status), doc.number ? h('span.qd-code', { dir: 'ltr' }, doc.number) : null),
+      h('div.qd-pi-ttl', {},
+        h('button.qd-link-btn.qd-doc-back', { type: 'button', on: { click: async () => { if (await leaveOk()) showList(); } } }, '‹ فواتير الشراء'),
+        h('b', {}, 'فاتورة شراء'),
+        statusChip(doc.status),
+        doc.number ? h('span.qd-code', { dir: 'ltr' }, doc.number) : (doc.draftRef ? h('span.qd-doc-ref', {}, doc.draftRef) : null),
+        doc.savedLocallyAt && doc.status === 'draft' ? h('span.qd-doc-saved-tag', {}, 'محفوظة محلياً') : null),
       h('div.qd-pi-navs', {}, nav(doc.prev, 'الأحدث', '›'), nav(doc.next, 'الأقدم', '‹')),
       h('div.qd-pi-tools', {},
         // على الشاشة الواسعة: الأزرار الذكية ظاهرة؛ على الجوال تنتقل إلى «المزيد»
         ...sec.map((it) => h(`button.${it.danger ? 'qd-btn-danger' : 'qd-btn-secondary'}.qd-pi-sec`, { type: 'button', disabled: it.disabled || busy, title: it.title, on: { click: it.onClick } }, it.label)),
         h('div.qd-pi-sec', {}, menuButton(h('span', {}, icon('printer', { size: 16 }), ' طباعة ▾'), printItems, { aria: 'طباعة' })),
         h('div.qd-pi-more', {}, menuButton('المزيد ▾', [...sec, ...printItems.map((x) => ({ ...x, label: `طباعة: ${x.label}` }))])),
-        ...primary));
+        ...primary,
+        docWindowControls({
+          onMinimize: minimizeDoc,
+          onClose: async () => { if (await leaveOk()) showList(); },
+          canMinimize: doc.status === 'draft',
+        })));
   }
 
   function header() {
@@ -1040,7 +1116,9 @@ registerPage('purchase-invoices', (container) => {
     if (!doc.warehouse || !doc.branch) { mount(msg, errorBox('اختر المخزن.')); paint(); return false; }
     const res = await run('purchases.save', payload());
     if (!res || res.error) return false;
+    const prevKey = localKey();
     doc.id = res.id; doc.version = res.version ?? (doc.version || 0) + 1; doc.dirty = false;
+    clearLocalDraft(prevKey); clearLocalDraft(localKey());
     toast('حُفظت المسودة.', { kind: 'success' });
     paint();
     return true;
@@ -1068,6 +1146,7 @@ registerPage('purchase-invoices', (container) => {
     }
     if (!res || res.error) return;
     doc.dirty = false;
+    clearLocalDraft(localKey()); clearLocalDraft('purchase:new');
     toast('رُحّلت الفاتورة.', { kind: 'success' });
     openDoc(doc.id);
   }
@@ -1084,7 +1163,7 @@ registerPage('purchase-invoices', (container) => {
   async function remove() {
     if (!(await confirmDialog({ title: 'حذف المسودة', message: 'تُحذف المسودة نهائياً. لا أثر لها في المخزون ولا الدفاتر.', confirmLabel: 'حذف', danger: true }))) return;
     const res = await run('purchases.delete', { invoice: doc.id, version: doc.version });
-    if (res && !res.error) { toast('حُذفت المسودة.'); doc.dirty = false; showList(); }
+    if (res && !res.error) { clearLocalDraft(localKey()); toast('حُذفت المسودة.'); doc.dirty = false; showList(); }
   }
 
   async function duplicate() {
@@ -1155,6 +1234,8 @@ registerPage('purchase-invoices', (container) => {
   document.addEventListener('keydown', onKey);
 
   const qs = new URLSearchParams((window.location.hash.split('?')[1] || ''));
-  if (qs.get('open')) openDoc(qs.get('open'));
+  const resumed = consumePendingResume('purchase') || (getResumeParam() ? getLocalDraft(getResumeParam()) : null);
+  if (resumed?.kind === 'purchase') openDoc(null, { resumeEntry: resumed });
+  else if (qs.get('open')) openDoc(qs.get('open'));
   else showList();
 });

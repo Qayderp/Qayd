@@ -20,6 +20,7 @@ import './pages/account.js';
 import { readyDevice } from './pos-device.js';
 import { renderTerminal } from './pages/pos.js';
 import { renderCustomerDisplay } from './pages/pos-display.js';
+import { mountDocDock, exitDocFocus } from './components/doc-workspace.js';
 import { renderPriceKiosk } from './pages/price-kiosk.js';
 
 const app = document.getElementById('app');
@@ -356,10 +357,12 @@ function renderShell() {
 
   shellEl = h(`div.qd-shell${sidebarCollapsed ? '.is-sidebar-collapsed' : ''}`, {}, topbar, sidebarEl, contentEl, bottomNavEl);
   mount(app, shellEl);
+  mountDocDock();
 
   paintSections();
   mountRouter(pageEl, {
     onRouteChange: (section) => {
+      exitDocFocus();
       const tabKey = section.tab?.key ?? null;
       activePath = section.path;
       if (tabKey !== activeTabKey) {

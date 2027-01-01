@@ -17,6 +17,11 @@ import { icon } from '../icons.js';
 import { money } from '../format.js';
 import { printSale, saleTotals, SALE_STATUS, PAY_METHOD } from '../sales-doc.js';
 import { openShareDialog } from '../lib/share-dialog.js';
+import {
+  enterDocFocus, exitDocFocus, docWindowControls,
+  saveLocalDraft, getLocalDraft, clearLocalDraft, makeDraftRef,
+  getResumeParam, consumePendingResume,
+} from '../components/doc-workspace.js';
 import { base, loadWarehouses, loadAll, today, qty, num } from './inventory-common.js';
 import { searchBar, query, treasuryOptions, partyOptions, runCommand, field, info, backTo } from './finance-common.js';
 import { posError as salesError, SOURCE } from './pos-common.js';
@@ -90,6 +95,7 @@ registerPage('sales-invoices', (container) => {
   // ——— القائمة ———
   function showList() {
     doc = null;
+    exitDocFocus();
     const tableBox = h('div');
     const fchip = (key, val, label) => h(`button.qd-inv-fchip${filters[key] === val ? '.qd-on' : ''}`, { type: 'button', 'aria-pressed': filters[key] === val ? 'true' : 'false',
       on: { click: () => { filters[key] = val; showList(); } } }, label);
@@ -135,19 +141,81 @@ registerPage('sales-invoices', (container) => {
   }
   const whOf = (branch) => warehouses.filter((w) => !w.home_branch_id || w.home_branch_id === branch);
 
-  async function openDoc(id) {
+  const localKey = () => (doc?.id ? `sales:${doc.id}` : 'sales:new');
+  const draftSummary = () => {
+    const T = totals();
+    const n = doc.lines.length;
+    return n ? `${n} ${n === 1 ? 'صنف' : 'أصناف'} · ${money(T.total)} د.ل` : 'مسودة فارغة';
+  };
+  function persistLocal(minimized = false) {
+    if (!doc || doc.view || doc.status !== 'draft') return;
+    if (!doc.draftRef) doc.draftRef = makeDraftRef('sales', doc.id);
+    saveLocalDraft({
+      key: localKey(),
+      kind: 'sales',
+      route: '#/sales/invoices',
+      draftRef: doc.draftRef,
+      summary: draftSummary(),
+      minimized,
+      data: {
+        id: doc.id, version: doc.version, branch: doc.branch, warehouse: doc.warehouse,
+        customer: doc.customer, date: doc.date, dueDate: doc.dueDate, rep: doc.rep,
+        marketer: doc.marketer, discountPct: doc.discountPct, note: doc.note,
+        pay: { ...doc.pay },
+        lines: doc.lines.map((l) => ({
+          variant: l.variant, name: l.name, label: l.label, unit: l.unit, baseUnit: l.baseUnit,
+          units: l.units, qty: l.qty, price: l.price, serverPrice: l.serverPrice,
+          source: l.source, disc: l.disc, serials: l.serials, tracking: l.tracking,
+        })),
+      },
+    });
+    doc.savedLocallyAt = Date.now();
+  }
+  function minimizeDoc() {
+    persistLocal(true);
+    toast('صُغّرت فاتورة البيع إلى أسفل الشاشة', { kind: 'info' });
+    doc = null;
+    showList();
+  }
+  function discardLocal() {
+    clearLocalDraft(localKey());
+    doc = blank();
+    doc.draftRef = makeDraftRef('sales');
+    paint();
+  }
+
+  async function openDoc(id, { resumeEntry = null } = {}) {
     await lookups();
-    if (!id) { doc = blank(); paint(); return; }
+    enterDocFocus();
+    if (resumeEntry?.data) {
+      doc = { ...blank(), ...resumeEntry.data, draftRef: resumeEntry.draftRef, restoredLocal: true, dirty: true };
+      if (doc.lines.length) requoteAll();
+      paint();
+      return;
+    }
+    if (!id) {
+      const saved = getLocalDraft('sales:new');
+      if (saved?.data) {
+        doc = { ...blank(), ...saved.data, draftRef: saved.draftRef, restoredLocal: true, dirty: true };
+        if (doc.lines.length) requoteAll();
+      } else {
+        doc = blank();
+        doc.draftRef = makeDraftRef('sales');
+      }
+      paint();
+      return;
+    }
     try {
       const inv = (await list(`${base()}/sales-invoices/${id}`)).invoice;
-      doc = inv.status === 'posted' ? { ...inv, view: true } : {
+      const saved = inv.status === 'draft' ? getLocalDraft(`sales:${inv.id}`) : null;
+      doc = inv.status === 'posted' ? { ...inv, view: true } : saved?.data ? { ...blank(), ...saved.data, id: inv.id, version: inv.version, draftRef: saved.draftRef, restoredLocal: true, dirty: true } : {
         id: inv.id, version: inv.version, status: inv.status, channel: inv.channel, number: null, branch: inv.branch, warehouse: inv.warehouse, customer: inv.customer || '',
         date: inv.date, dueDate: inv.dueDate || '', rep: inv.repManual ? inv.rep || '' : '', marketer: inv.marketer || '', discountPct: Number(inv.discountPct || 0), note: inv.note || '',
         pay: { cash: inv.pay?.cash ?? '', card: inv.pay?.card ?? '', cash_treasury: inv.pay?.cash_treasury || '', card_treasury: inv.pay?.card_treasury || '' },
         lines: (inv.lines || []).map((l) => ({ variant: l.variant, name: l.name, label: l.label, unit: l.unit, units: null, qty: Number(l.qty),
           price: l.manualPrice == null ? null : Number(l.manualPrice), serverPrice: l.manualPrice == null ? (l.price == null ? null : Number(l.price)) : undefined,
           source: l.manualPrice == null ? l.source : null, disc: Number(l.discount || 0), serials: (l.serials || []).join('، '), tracking: (l.serials || []).length ? 'serial' : 'none' })),
-        repName: inv.repName, dirty: false };
+        repName: inv.repName, draftRef: makeDraftRef('sales', inv.id), dirty: false };
       if (doc.status === 'draft') requoteAll();
       paint();
     } catch (e) { toast(salesError(e), { kind: 'error' }); showList(); }
@@ -180,7 +248,7 @@ registerPage('sales-invoices', (container) => {
   }
   const requoteAll = () => { for (const l of doc.lines) requote(l); };
 
-  const touch = () => { doc.dirty = true; };
+  const touch = () => { doc.dirty = true; doc.restoredLocal = false; persistLocal(false); };
 
   function paint() {
     if (doc.view) { paintPosted(); return; }
@@ -188,7 +256,7 @@ registerPage('sales-invoices', (container) => {
     const msg = h('div');
     const sel = (options, value, onChange, aria) => h('select', { 'aria-label': aria, on: { change: (e) => onChange(e.target.value) } }, ...options(value));
     const cu = customers.find((c) => c.id === doc.customer);
-    const head = h('div.qd-si-head', {},
+    const head = h('div.qd-si-hdr', {},
       field('الفرع', sel((v) => branches.map((b) => h('option', { value: b.id, selected: b.id === v }, b.name)), doc.branch, (v) => {
         doc.branch = v; if (!whOf(v).some((w) => w.id === doc.warehouse)) doc.warehouse = whOf(v)[0]?.id || '';
         doc.pay.cash_treasury = ''; doc.pay.card_treasury = ''; touch(); requoteAll(); paint();
@@ -224,24 +292,49 @@ registerPage('sales-invoices', (container) => {
       field('خزينة البطاقة', h('select', { 'aria-label': 'خزينة البطاقة', on: { change: (e) => { doc.pay.card_treasury = e.target.value; touch(); } } }, ...treasuryOptions(tr(true), doc.pay.card_treasury))),
       info('آجل على الزبون', T.credit > 0 ? money(T.credit) : '—'),
       cu ? info('متاح للزبون', money(r3(Number(cu.credit_limit || 0) - Number(cu.balance || 0)))) : null);
+    const localBanner = doc.restoredLocal ? h('div.qd-doc-local-banner', {},
+      h('span', {}, 'تم استرجاع مسودة محفوظة محلياً تلقائياً (لن تضيع بياناتك عند انقطاع النت أو الخروج).'),
+      h('button.qd-link-btn', { type: 'button', on: { click: discardLocal } }, 'مسح والبدء من جديد')) : null;
+    const readyText = !doc.lines.length ? h('div.qd-muted', {}, 'أضف أصنافاً من الزر داخل الجدول.')
+      : (T.credit > 0 && !doc.customer) ? h('div.qd-inv-warn', {}, 'الآجل يحتاج اختيار زبون أو استيفاء المقبوض.')
+        : h('div.qd-inv-ok', {}, 'جاهزة للحفظ أو الترحيل.');
     mount(page, [
-      backTo('فواتير البيع', leave),
-      h('div.qd-inv-head', {}, h('h1', {}, doc.id ? 'فاتورة بيع (مسودة)' : 'فاتورة بيع جديدة', ' ', chip('draft')),
-        h('div.qd-inv-wbtools', {}, printMenu((k) => printSale(asInvoice(), k)),
-          doc.id && canEdit ? h('button.qd-btn-secondary', { type: 'button', on: { click: remove } }, 'حذف المسودة') : null,
-          canEdit ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => save(msg) } }, 'حفظ مسودة') : null,
-          canPost ? h('button.qd-btn-primary', { type: 'button', on: { click: () => postDoc(msg) } }, 'ترحيل') : null)),
-      msg, head,
-      h('div.qd-table-wrap', {}, h('table.qd-table.qd-si-lines', {},
-        h('thead', {}, h('tr', {}, ...['م', 'الصنف', 'الوحدة', 'الكمية', 'السعر', 'الخصم %', 'الصافي', ''].map((x) => h('th', {}, x)))),
-        h('tbody', {}, ...doc.lines.map(lineRow),
-          h('tr.qd-inv-entry', {}, h('td.qd-muted', {}, '+'), h('td', { colspan: 7 }, h('button.qd-btn-secondary', { type: 'button', on: { click: addItems } }, icon('plus', { size: 16 }), ' أضف أصنافاً')))))),
-      h('div.qd-si-foot', {},
-        h('div', {}, h('h3', {}, 'الدفع'), payBox, field('ملاحظة', h('input', { value: doc.note, maxlength: '500', 'aria-label': 'ملاحظة', on: { change: (e) => { doc.note = e.target.value; touch(); } } }))),
-        h('div.qd-si-totals', {}, info('المجموع', money(T.sub)),
-          field('خصم الفاتورة %', h('input', { inputmode: 'decimal', value: doc.discountPct ? String(doc.discountPct) : '', placeholder: '0', 'aria-label': 'خصم الفاتورة %', on: { change: (e) => { doc.discountPct = num(e.target.value) || 0; touch(); paint(); } } })),
-          T.disc ? info('الخصم', `−${money(T.disc)}`) : null, h('div.qd-si-grand', {}, h('span', {}, 'الإجمالي التقديري'), h('b', {}, `${money(T.total)} د.ل`)),
-          h('p.qd-muted', {}, 'الأسعار من الخادم بالزبون والتاريخ؛ والترحيل يعيد التسعير في تاريخ الفاتورة.'))),
+      h('section.qd-card.qd-inv-wb.qd-si-wb', {},
+        h('div.qd-pi-bar', {},
+          h('div.qd-pi-ttl', {},
+            h('button.qd-link-btn.qd-doc-back', { type: 'button', on: { click: leave } }, '‹ فواتير البيع'),
+            h('b', {}, doc.id ? 'فاتورة بيع' : 'فاتورة بيع جديدة'),
+            chip('draft'),
+            doc.draftRef ? h('span.qd-doc-ref', {}, doc.draftRef) : null,
+            doc.savedLocallyAt ? h('span.qd-doc-saved-tag', {}, 'محفوظة محلياً') : null),
+          h('div.qd-pi-tools', {},
+            printMenu((k) => printSale(asInvoice(), k)),
+            doc.id && canEdit ? h('button.qd-btn-secondary', { type: 'button', on: { click: remove } }, 'حذف المسودة') : null,
+            canEdit ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => save(msg) } }, 'حفظ مسودة') : null,
+            canPost ? h('button.qd-btn-primary', { type: 'button', on: { click: () => postDoc(msg) } }, 'ترحيل') : null,
+            docWindowControls({ onMinimize: minimizeDoc, onClose: leave }))),
+        localBanner,
+        head,
+        h('div.qd-pi-tbar', {},
+          h('div', {}, h('span', {}, 'المجموع'), h('b', {}, money(T.sub))),
+          h('div', {}, h('span', {}, 'الخصم'), h('b', {}, T.disc ? `−${money(T.disc)}` : '0.000')),
+          h('div', {}, h('span', {}, 'المقبوض'), h('b', {}, money(r3(T.cash + T.card)))),
+          h('div', {}, h('span', {}, 'الآجل'), h('b', {}, T.credit > 0 ? money(T.credit) : '0.000'))),
+        h('div.qd-si-body', {},
+          msg,
+          h('div.qd-table-wrap', {}, h('table.qd-table.qd-si-lines', {},
+            h('thead', {}, h('tr', {}, ...['م', 'الصنف', 'الوحدة', 'الكمية', 'السعر', 'الخصم %', 'الصافي', ''].map((x) => h('th', {}, x)))),
+            h('tbody', {}, ...doc.lines.map(lineRow),
+              h('tr.qd-inv-entry', {}, h('td.qd-muted', {}, '+'), h('td', { colspan: 7 }, h('button.qd-btn-secondary', { type: 'button', on: { click: addItems } }, icon('plus', { size: 16 }), ' أضف أصنافاً')))))),
+          h('div.qd-si-foot', {},
+            h('div', {}, h('h3', {}, 'الدفع والملاحظات'), payBox, field('ملاحظة', h('input', { value: doc.note, maxlength: '500', 'aria-label': 'ملاحظة', on: { change: (e) => { doc.note = e.target.value; touch(); } } }))),
+            h('div.qd-si-totals', {},
+              field('خصم الفاتورة %', h('input', { inputmode: 'decimal', value: doc.discountPct ? String(doc.discountPct) : '', placeholder: '0', 'aria-label': 'خصم الفاتورة %', on: { change: (e) => { doc.discountPct = num(e.target.value) || 0; touch(); paint(); } } })),
+              h('p.qd-muted', {}, 'الأسعار من الخادم بالزبون والتاريخ؛ والترحيل يعيد التسعير في تاريخ الفاتورة.')))),
+        h('div.qd-inv-wbfoot', {},
+          h('div', {}, h('span.qd-muted', {}, 'عدد البنود '), h('b', {}, String(doc.lines.length))),
+          readyText,
+          h('div.qd-inv-total', {}, h('span', {}, 'الإجمالي التقديري'), h('b', {}, `${money(T.total)} د.ل`)))),
     ]);
   }
 
@@ -290,9 +383,12 @@ registerPage('sales-invoices', (container) => {
     if (!doc.lines.length) { mount(msg, errorBox('أضف صنفاً واحداً على الأقل.')); return null; }
     const r = await run('sales.save', payload(), msg);
     if (!r.ok) return null;
+    const prevKey = localKey();
     doc.id = r.result.id;
     doc.version = r.result.version;
     doc.dirty = false;
+    clearLocalDraft(prevKey);
+    clearLocalDraft(localKey());
     if (!quiet) toast('حُفظت المسودة بلا رقم', { kind: 'success' });
     return r.result;
   }
@@ -311,6 +407,8 @@ registerPage('sales-invoices', (container) => {
       r = await run('sales.post', { invoice: doc.id, version: doc.version, override: true, reason }, msg);
     } else if (!r.ok && !r.unknown) mount(msg, errorBox(salesError(r.error)));
     if (!r.ok) return;
+    clearLocalDraft(localKey());
+    clearLocalDraft('sales:new');
     toast('رُحّلت الفاتورة', { kind: 'success' });
     openDoc(doc.id);
   }
@@ -319,7 +417,7 @@ registerPage('sales-invoices', (container) => {
     const ok = await confirmDialog({ title: 'حذف المسودة؟', message: 'تُحذف المسودة نهائياً، ولا أثر لها في الترقيم.', confirmLabel: 'احذف', danger: true });
     if (!ok) return;
     const r = await run('sales.delete', { invoice: doc.id, version: doc.version }, null);
-    if (r.ok) { toast('حُذفت المسودة'); showList(); }
+    if (r.ok) { clearLocalDraft(localKey()); toast('حُذفت المسودة'); showList(); }
   }
 
   async function leave() {
@@ -330,37 +428,51 @@ registerPage('sales-invoices', (container) => {
   function paintPosted() {
     const inv = doc;
     mount(page, [
-      backTo('فواتير البيع', showList),
-      h('div.qd-inv-head', {}, h('h1', {}, 'فاتورة بيع ', h('span.qd-code', { dir: 'ltr' }, inv.number || ''), ' ', chip('posted')),
-        h('div.qd-inv-wbtools', {}, printMenu((k) => printSale(inv, k)),
-          h('button.qd-btn-secondary', { type: 'button', on: { click: () => openShareDialog({
-            docType: 'sales_invoice',
-            docId: inv.id,
-            docLabel: `فاتورة المبيعات ${inv.number || ''}`.trim(),
-            customerName: inv.customerName || '',
-            customerPhone: inv.customerPhone || '',
-            currency: inv.store?.currency || '',
-            total: inv.total,
-          }) } }, 'مشاركة / واتساب'),
-          inv.entry && hasAny(['accounting.rules.manage', 'reports.finance']) ? h('a.qd-btn-secondary', { href: `#/accounting/journal?entry=${inv.entry}` }, icon('calculator', { size: 16 }), ' القيد المحاسبي') : null,
-          hasAny(['sales.return']) ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => { window.location.hash = `#/sales/returns?invoice=${inv.id}`; } } }, 'مرتجع') : null)),
-      h('div.qd-si-head', {}, info('التاريخ', inv.date), info('القناة', `${CHANNEL[inv.channel] || inv.channel}${inv.registerName ? ` · ${inv.registerName}` : ''}`),
-        info('الزبون', inv.customerName || 'زبون نقدي'), info('الفرع', inv.branchName), Number(inv.credit) ? info('الاستحقاق', inv.dueDate) : null,
-        info('المندوب', inv.repName || '—'), inv.marketerName ? info('المسوّق', inv.marketerName) : null, info('رحّلها', inv.cashier || '—')),
-      h('div.qd-table-wrap', {}, h('table.qd-table', {},
-        h('thead', {}, h('tr', {}, ...['م', 'الصنف', 'الوحدة', 'الكمية', 'السعر', 'المصدر', 'الخصم %', 'الصافي'].map((x) => h('th', {}, x)))),
-        h('tbody', {}, ...(inv.lines || []).map((l, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, `${l.name}${l.label ? ` · ${l.label}` : ''}`), h('td', {}, l.unit),
-          h('td', {}, qty(l.qty)), h('td', {}, money(l.price)), h('td.qd-muted', {}, SOURCE[l.source] || l.source || '—'), h('td', {}, Number(l.discount) ? qty(l.discount) : '—'), h('td', {}, money(l.net))))))),
-      h('div.qd-si-foot', {},
-        h('div', {}, h('h3', {}, 'الدفع'), ...(inv.payments || []).map((p) => info(PAY_METHOD[p.method] || p.method, `${money(p.amount)}${p.treasuryName ? ` · ${p.treasuryName}` : ''}`)),
-          Number(inv.rounding) ? info('تقريب النقد', money(inv.rounding)) : null, Number(inv.change) ? info('الباقي للزبون', money(inv.change)) : null),
-        h('div.qd-si-totals', {}, info('المجموع', money(saleTotals(inv).subtotal)), Number(inv.discount) ? info('الخصم', `−${money(inv.discount)}`) : null,
-          h('div.qd-si-grand', {}, h('span', {}, 'الإجمالي'), h('b', {}, `${money(inv.total)} د.ل`)),
-          h('p.qd-muted', {}, 'الفاتورة المرحّلة مختومة؛ تصحيحها بمرتجع المبيعات («مرتجع» أعلاه).'))),
+      h('section.qd-card.qd-inv-wb.qd-si-wb', {},
+        h('div.qd-pi-bar', {},
+          h('div.qd-pi-ttl', {},
+            h('button.qd-link-btn.qd-doc-back', { type: 'button', on: { click: showList } }, '‹ فواتير البيع'),
+            h('b', {}, 'فاتورة بيع'),
+            chip('posted'),
+            inv.number ? h('span.qd-code', { dir: 'ltr' }, inv.number) : null),
+          h('div.qd-pi-tools', {},
+            printMenu((k) => printSale(inv, k)),
+            h('button.qd-btn-secondary', { type: 'button', on: { click: () => openShareDialog({
+              docType: 'sales_invoice',
+              docId: inv.id,
+              docLabel: `فاتورة المبيعات ${inv.number || ''}`.trim(),
+              customerName: inv.customerName || '',
+              customerPhone: inv.customerPhone || '',
+              currency: inv.store?.currency || '',
+              total: inv.total,
+            }) } }, 'مشاركة / واتساب'),
+            inv.entry && hasAny(['accounting.rules.manage', 'reports.finance']) ? h('a.qd-btn-secondary', { href: `#/accounting/journal?entry=${inv.entry}` }, icon('calculator', { size: 16 }), ' القيد المحاسبي') : null,
+            hasAny(['sales.return']) ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => { window.location.hash = `#/sales/returns?invoice=${inv.id}`; } } }, 'مرتجع') : null,
+            docWindowControls({ onClose: showList, canMinimize: false }))),
+        h('div.qd-si-hdr', {}, info('التاريخ', inv.date), info('القناة', `${CHANNEL[inv.channel] || inv.channel}${inv.registerName ? ` · ${inv.registerName}` : ''}`),
+          info('الزبون', inv.customerName || 'زبون نقدي'), info('الفرع', inv.branchName), Number(inv.credit) ? info('الاستحقاق', inv.dueDate) : null,
+          info('المندوب', inv.repName || '—'), inv.marketerName ? info('المسوّق', inv.marketerName) : null, info('رحّلها', inv.cashier || '—')),
+        h('div.qd-si-body', {},
+          h('div.qd-table-wrap', {}, h('table.qd-table', {},
+            h('thead', {}, h('tr', {}, ...['م', 'الصنف', 'الوحدة', 'الكمية', 'السعر', 'المصدر', 'الخصم %', 'الصافي'].map((x) => h('th', {}, x)))),
+            h('tbody', {}, ...(inv.lines || []).map((l, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, `${l.name}${l.label ? ` · ${l.label}` : ''}`), h('td', {}, l.unit),
+              h('td', {}, qty(l.qty)), h('td', {}, money(l.price)), h('td.qd-muted', {}, SOURCE[l.source] || l.source || '—'), h('td', {}, Number(l.discount) ? qty(l.discount) : '—'), h('td', {}, money(l.net))))))),
+          h('div.qd-si-foot', {},
+            h('div', {}, h('h3', {}, 'الدفع'), ...(inv.payments || []).map((p) => info(PAY_METHOD[p.method] || p.method, `${money(p.amount)}${p.treasuryName ? ` · ${p.treasuryName}` : ''}`)),
+              Number(inv.rounding) ? info('تقريب النقد', money(inv.rounding)) : null, Number(inv.change) ? info('الباقي للزبون', money(inv.change)) : null),
+            h('div.qd-si-totals', {}, info('المجموع', money(saleTotals(inv).subtotal)), Number(inv.discount) ? info('الخصم', `−${money(inv.discount)}`) : null,
+              h('p.qd-muted', {}, 'الفاتورة المرحّلة مختومة؛ تصحيحها بمرتجع المبيعات («مرتجع» أعلاه).')))),
+        h('div.qd-inv-wbfoot', {},
+          h('div', {}, h('span.qd-muted', {}, 'عدد البنود '), h('b', {}, String((inv.lines || []).length))),
+          h('div.qd-inv-ok', {}, 'مُرحَّلة ومختومة.'),
+          h('div.qd-inv-total', {}, h('span', {}, 'الإجمالي'), h('b', {}, `${money(inv.total)} د.ل`)))),
     ]);
   }
 
-  if (openParam()) openDoc(openParam()); else showList();
+  const resumed = consumePendingResume('sales') || (getResumeParam() ? getLocalDraft(getResumeParam()) : null);
+  if (resumed?.kind === 'sales') openDoc(resumed.data?.id || null, { resumeEntry: resumed });
+  else if (openParam()) openDoc(openParam());
+  else showList();
 });
 
 // ——— العملاء ———
