@@ -339,6 +339,18 @@ export async function renderItemCard(page, id, { onBack, canManage = false, tab 
           dErr,
           h('div.qd-modal-actions', {},
             h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(false) } }, 'إغلاق'),
+            h('button.qd-btn-secondary', { type: 'button', on: { click: async () => {
+              const prev = new Set((v.barcodes || []).map((b) => b.barcode));
+              const payload = { variant: v.id, ...(unitSel.value ? { unit: unitSel.value } : {}) };
+              const res = await run(dErr, 'catalog.add_barcode', payload);
+              if (res) {
+                close(true);
+                await reload();
+                const added = (p.variants || []).find((x) => x.id === v.id)?.barcodes?.find((b) => !prev.has(b.barcode))?.barcode;
+                toast(added ? `تم توليد الباركود: ${added}` : 'تم توليد الباركود التلقائي.', { kind: 'success' });
+                paint();
+              }
+            } } }, 'توليد باركود تلقائي (200…)'),
             h('button.qd-btn-primary', { type: 'button', on: { click: async () => {
               if (!bcIn.value.trim()) { mount(dErr, errorBox('أدخل الباركود أولاً.')); return; }
               const payload = { variant: v.id, barcode: bcIn.value.trim(), ...(unitSel.value ? { unit: unitSel.value } : {}) };
@@ -384,7 +396,7 @@ export async function renderItemCard(page, id, { onBack, canManage = false, tab 
       } } }, 'حفظ الفروق')) : null);
     // متغير جديد من قيم موجودة (يرث التعبئة الفعالة K9)
     const sels = opts.map((o) => h('select', { 'aria-label': o.name }, h('option', { value: '' }, `— ${o.name} —`), ...o.values.map((v) => h('option', { value: v.id }, v.value))));
-    const sku = h('input', { maxlength: 40, dir: 'ltr', 'aria-label': 'رمز الصنف للمتغير الجديد' });
+    const sku = h('input', { maxlength: 40, dir: 'ltr', placeholder: 'تلقائي من رمز الصنف', 'aria-label': 'رمز الصنف للمتغير الجديد' });
     const vprice = h('input', { inputmode: 'decimal', dir: 'ltr', 'aria-label': 'سعر المتغير الجديد' });
     const addErr = h('div');
     const add = canManage ? h('section.qd-card', {}, h('h2', {}, 'متغير جديد'),

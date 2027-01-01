@@ -334,7 +334,7 @@ registerPage('products', (container) => {
                     h('td', {}, h('b', {}, lbl)),
                     h('td', {}, h('input', { inputmode: 'decimal', dir: 'ltr', placeholder: price.value || 'السعر الأساسي', value: ed.price, 'aria-label': `سعر ${lbl}`, on: { input: (e) => { ed.price = e.target.value; } } })),
                     h('td', {}, h('input', { dir: 'ltr', maxlength: 40, placeholder: 'تلقائي 200…', value: ed.barcode, 'aria-label': `باركود ${lbl}`, on: { input: (e) => { ed.barcode = e.target.value; } } })),
-                    h('td', {}, h('input', { dir: 'ltr', maxlength: 40, placeholder: 'اختياري', value: ed.sku, 'aria-label': `رمز ${lbl}`, on: { input: (e) => { ed.sku = e.target.value; } } })),
+                    h('td', {}, h('input', { dir: 'ltr', maxlength: 40, placeholder: 'تلقائي من رمز الصنف', value: ed.sku, 'aria-label': `رمز ${lbl}`, on: { input: (e) => { ed.sku = e.target.value; } } })),
                     h('td', {}, activeCombos.length > 1 ? h('button.qd-link-btn', { type: 'button', 'aria-label': `استبعاد ${lbl}`, on: { click: () => { ed.excluded = true; paintVariants(); } } }, '✕') : null),
                   );
                 })),

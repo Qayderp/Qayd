@@ -215,7 +215,7 @@ export const COMMANDS = {
   'catalog.update_product': company({ product: uuid, name: text(1, 160), category: optional(uuid), price: optional(money), status: oneOf('active', 'inactive'), reason, brand: optional(brandRef) }, { needsVersion: true }),
   'catalog.add_variants': company({ product: uuid, variants: list(variant, 200) }),
   'catalog.update_variant': company({ variant: uuid, sku: optional(code), label: optional(text(1, 120)), price: optional(money), status: oneOf('active', 'inactive'), reason }, { needsVersion: true }),
-  'catalog.add_barcode': company({ variant: uuid, barcode: code, unit: optional(uuid) }),
+  'catalog.add_barcode': company({ variant: uuid, barcode: optional(code), unit: optional(uuid) }),
   'catalog.remove_barcode': company({ barcode: code }),
   'catalog.add_unit': company({ variant: uuid, unit: text(1, 20), factor: positive, price: optional(money) }),
   'catalog.set_reference_cost': company({ variant: uuid, cost: money, source: text(3, 120) }),

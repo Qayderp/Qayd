@@ -71,15 +71,18 @@ try {
     SELECT
       n.nspname AS schema_name,
       t.relname AS table_name,
+      am.amname AS method,
       array_agg(i.relname ORDER BY i.relname) AS index_names,
       ix.indkey::text AS key_cols,
+      coalesce(pg_get_expr(ix.indexprs, ix.indrelid), '') AS exprs,
       coalesce(pg_get_expr(ix.indpred, ix.indrelid), '') AS pred
     FROM pg_index ix
     JOIN pg_class t ON t.oid = ix.indrelid
     JOIN pg_class i ON i.oid = ix.indexrelid
+    JOIN pg_am am ON am.oid = i.relam
     JOIN pg_namespace n ON n.oid = t.relnamespace
     WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'ext', 'app_migrations')
-    GROUP BY n.nspname, t.relname, ix.indkey::text, coalesce(pg_get_expr(ix.indpred, ix.indrelid), '')
+    GROUP BY n.nspname, t.relname, am.amname, ix.indkey::text, coalesce(pg_get_expr(ix.indexprs, ix.indrelid), ''), coalesce(pg_get_expr(ix.indpred, ix.indrelid), '')
     HAVING count(*) > 1
     ORDER BY n.nspname, t.relname;
   `);
