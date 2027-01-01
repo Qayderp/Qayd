@@ -235,7 +235,7 @@ registerPage('sales-returns', (container) => {
         try { doc.inv = await fetchInvoice(q.value.trim()); doc.customer = doc.inv.customer || ''; paint(); } catch (e) { mount(msg, errorBox(e.code === 'NOT_FOUND' ? 'لا فاتورة مرحّلة بهذا الرقم في فروعك.' : salesError(e))); }
       };
       q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-      mount(page, [backTo('مرتجعات المبيعات', showList), h('div.qd-inv-head', {}, h('h1', {}, 'مرتجع جديد من المكتب')), msg,
+      mount(page, [backTo('مرتجعات المبيعات', showList), h('div.qd-inv-head', {}, h('h1', {}, 'مرتجع جديد من المكتب'), docWindowControls({ onClose: showList, canMinimize: false })), msg,
         h('div.qd-card.qd-sr-find', {}, h('h3', {}, 'الفاتورة الأصلية'), h('p.qd-muted', {}, 'اكتب رقم الفاتورة كما هو مطبوع عليها.'),
           h('div.qd-sr-findrow', {}, q, h('button.qd-btn-primary', { type: 'button', on: { click: go } }, 'بحث')),
           h('button.qd-btn-secondary', { type: 'button', on: { click: () => { doc.noinv = true; doc.refund = 'store_credit'; paint(); } } }, 'مرتجع بلا فاتورة'))]);
@@ -286,7 +286,7 @@ registerPage('sales-returns', (container) => {
         h('div.qd-pi-bar', {},
           h('div.qd-pi-ttl', {},
             h('button.qd-link-btn.qd-doc-back', { type: 'button', on: { click: leave } }, '‹ مرتجعات المبيعات'),
-            h('b', {}, doc.id ? 'مرتجع مبيعات' : 'مرتجع جديد من المكتب'),
+            h('b', { role: 'heading', 'aria-level': '1' }, doc.id ? 'مرتجع مبيعات' : 'مرتجع جديد من المكتب'),
             chip('draft'),
             doc.draftRef ? h('span.qd-doc-ref', {}, doc.draftRef) : null,
             doc.savedLocallyAt ? h('span.qd-doc-saved-tag', {}, 'محفوظة محلياً') : null),
@@ -392,7 +392,7 @@ registerPage('sales-returns', (container) => {
         h('div.qd-pi-bar', {},
           h('div.qd-pi-ttl', {},
             h('button.qd-link-btn.qd-doc-back', { type: 'button', on: { click: showList } }, '‹ مرتجعات المبيعات'),
-            h('b', {}, 'مرتجع مبيعات'),
+            h('b', { role: 'heading', 'aria-level': '1' }, 'مرتجع مبيعات'),
             chip('posted'),
             r.number ? h('span.qd-code', { dir: 'ltr' }, r.number) : null,
             r.late ? h('span.qd-chip.qd-chip-warn', {}, 'متأخر') : null),
