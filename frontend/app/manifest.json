@@ -1,0 +1,21 @@
+{
+  "name": "قيد — منظومة المحاسبة والمخزون ونقاط البيع",
+  "short_name": "قيد",
+  "description": "نظام محاسبة ومخزون ونقاط بيع عربي متكامل يعمل عبر الإنترنت ودون اتصال للكاشير.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/#/home",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0F766E",
+  "background_color": "#EFF8F5",
+  "icons": [
+    {
+      "src": "/icons/qayd-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

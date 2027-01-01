@@ -6,6 +6,10 @@
 // والإيصال 80mm وإعادة طباعته «نسخة رقم n» بموافقة، وفتح الدرج بلا بيع بسبب وموافقة.
 import { h, mount } from '../dom.js';
 import { CatalogIndex } from '../lib/search-index.js';
+import {
+  enqueueOfflineSale, listOfflineSales, removeOfflineSale, syncOfflineQueue,
+  saveCachedCatalog, loadCachedCatalog, saveCachedPosSession, loadCachedPosSession,
+} from '../lib/offline-pos.js';
 import { get, post, command } from '../api.js';
 import { registerPage } from '../router.js';
 import { icon } from '../icons.js';
@@ -16,7 +20,7 @@ import { openCameraScanner } from '../components/camera-scanner.js';
 import { unknownOutcomeNotice } from '../components/form.js';
 import { printPurchaseDoc } from '../print-doc.js';
 import { printSale } from '../sales-doc.js';
-import { readyDevice, enrollDevice, forgetDevice, POS, posCommandPath } from '../pos-device.js';
+import { readyDevice, enrollDevice, forgetDevice, saveCachedDeviceMe, clearCachedDeviceMe, POS, posCommandPath } from '../pos-device.js';
 import { posError, SOURCE, calcEval, tintOf, DENOMS, countForm, countValue, setMyPin } from './pos-common.js';
 import { returnFlow } from './pos-return.js';
 import { depositFlow } from './pos-deposit.js';
@@ -98,6 +102,7 @@ class Terminal {
   constructor(app, ready) {
     this.app = app;
     this.me = ready.me;
+    this.deviceFp = ready.rec?.fingerprint || null;
     this.st = {
       tab: 'sale', ops: [], sel: null, pin: '', pinErr: '', busy: false,
       drawer: null, settings: null, groups: [], policies: {}, discountCap: 0,
@@ -105,6 +110,8 @@ class Terminal {
       cart: { lines: [], discount: 0, customer: null }, quote: null, quoteErr: null, active: null,
       padMode: 'qty', padBuf: '', padFresh: true, delArm: null, flash: null, approval: null, apMsg: null,
       count: { mode: 'den', den: {}, total: '' }, floats: [], lastClosed: null, lastSale: null, paying: false,
+      online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+      offlineCount: 0, offlineReview: 0, syncingOffline: false,
     };
     this.info = new Map();
     this.catalogIndex = new CatalogIndex(); // variant → {name, label, base, units, weighed, plu, category}
@@ -116,6 +123,8 @@ class Terminal {
     this.scanAt = 0;
     this.onKey = this.onKey.bind(this);
     this.onDocClick = this.onDocClick.bind(this);
+    this.onOnline = this.onOnline.bind(this);
+    this.onOffline = this.onOffline.bind(this);
   }
 
   // ── أدوات الخادم ──
@@ -123,10 +132,11 @@ class Terminal {
     return (await get(`${POS}${path}`)).body;
   }
   /** أمر من الجهاز: { result } أو { error } أو { unknown }. */
-  async op(type, payload) {
+  async op(type, payload, { silentUnknown = false } = {}) {
     const r = await command(posCommandPath(type), payload, { intent: `pos:${type}:${JSON.stringify(payload).length}` });
     if (r.ok) return { result: r.result?.result || r.result || {} };
     if (r.unknown) {
+      if (silentUnknown) return { unknown: true, operationId: r.operationId };
       let resolved = null;
       await openDialog((panel, close) => mount(panel, [h('h2', {}, 'نتيجة غير معروفة'),
         unknownOutcomeNotice(r.retry, {
@@ -147,12 +157,23 @@ class Terminal {
   start() {
     document.addEventListener('keydown', this.onKey);
     document.addEventListener('click', this.onDocClick);
-    window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/pos')) { document.removeEventListener('keydown', this.onKey); document.removeEventListener('click', this.onDocClick); location.reload(); } }, { once: true });
+    window.addEventListener('online', this.onOnline);
+    window.addEventListener('offline', this.onOffline);
+    window.addEventListener('hashchange', () => {
+      if (!location.hash.startsWith('#/pos')) {
+        document.removeEventListener('keydown', this.onKey);
+        document.removeEventListener('click', this.onDocClick);
+        window.removeEventListener('online', this.onOnline);
+        window.removeEventListener('offline', this.onOffline);
+        location.reload();
+      }
+    }, { once: true });
     if (this.me.operator) this.enter();
     else this.lock();
   }
 
   locked() {
+    clearCachedDeviceMe(this.deviceFp);
     this.me.operator = null;
     this.lock();
   }
@@ -209,6 +230,7 @@ class Terminal {
         await post('/api/v2/devices/pin', { membershipId: st.sel, pin: st.pin });
         st.busy = false;
         this.me = (await get('/api/v2/devices/me')).body;
+        saveCachedDeviceMe(this.deviceFp, this.me);
         this.enter();
         return;
       } catch (e) {
@@ -239,15 +261,34 @@ class Terminal {
       st.discountCap = Number(pol.discount_cap ?? 0);
       st.sound = st.settings.scan_sound !== false;
       st.view = localStorage.getItem(VIEW_KEY) || st.settings.product_view || 'compact';
+      saveCachedPosSession(this.me?.registerId, { drawer, settings, pol });
     } catch (e) {
       if (e.code === 'PIN_REQUIRED') { this.locked(); return; }
-      mount(this.app, h('div.qp-term.qp-lock-host', {}, h('div.qp-lock.qd-card', {}, h('p', {}, posError(e)),
-        h('button.qd-btn-primary', { type: 'button', on: { click: () => this.enter() } }, 'أعد المحاولة'))));
-      return;
+      const isOutage = e.code === 'NETWORK' || e.status === 502 || e.status === 503 || e.status === 504;
+      const snap = isOutage ? loadCachedPosSession(this.me?.registerId) : null;
+      if (snap?.drawer?.shift?.status === 'open' && snap.drawer.shift.mine) {
+        st.online = false;
+        st.drawer = snap.drawer;
+        st.settings = snap.settings?.settings || {};
+        st.groups = snap.settings?.quick_groups || [];
+        st.policies = snap.pol?.policies || {};
+        st.discountCap = Number(snap.pol?.discount_cap ?? 0);
+        st.sound = st.settings.scan_sound !== false;
+        st.view = localStorage.getItem(VIEW_KEY) || st.settings.product_view || 'compact';
+        toast('وضع عدم الاتصال: تم استعادة جلسة الوردية المفتوحة محلياً.');
+      } else {
+        mount(this.app, h('div.qp-term.qp-lock-host', {}, h('div.qp-lock.qd-card', {}, h('p', {}, posError(e)),
+          h('button.qd-btn-primary', { type: 'button', on: { click: () => this.enter() } }, 'أعد المحاولة'))));
+        return;
+      }
     }
     await this.loadCatalog();
     this.build();
     this.timer = setInterval(() => this.tick(), 1000);
+    await this.refreshOfflineCount();
+    if (this.st.online && this.st.offlineCount > 0) {
+      this.syncOffline({ silentEmpty: true });
+    }
   }
 
   shift() {
@@ -264,13 +305,25 @@ class Terminal {
       if (!q) {
         this.st.all = rows;
         this.catalogIndex.build(rows);
+        saveCachedCatalog(this.me?.registerId, rows);
       } else {
         for (const r of rows) this.catalogIndex.add(r);
       }
       this.st.rows = rows;
     } catch (e) {
-      this.st.rows = [];
       if (e.code === 'PIN_REQUIRED') { this.locked(); return; }
+      if (!q) {
+        const cached = loadCachedCatalog(this.me?.registerId);
+        if (cached.length > 0) {
+          for (const r of cached) this.remember(r);
+          this.st.all = cached;
+          this.catalogIndex.build(cached);
+          this.st.rows = cached;
+          toast('وضع عدم الاتصال: تم تحميل الكتالوج المحفوظ محلياً.');
+          return;
+        }
+      }
+      this.st.rows = [];
       toast(posError(e), { kind: 'error' });
     }
   }
@@ -328,6 +381,16 @@ class Terminal {
         h(`button.qp-tab${st.tab === 'sale' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': st.tab === 'sale' ? 'true' : 'false', on: { click: () => this.goTab('sale') } }, 'شاشة البيع'),
         h(`button.qp-tab${st.tab === 'shift' ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': st.tab === 'shift' ? 'true' : 'false', on: { click: () => this.goTab('shift') } }, 'الوردية والدرج')),
       h('div.grp.tools', {},
+        (!st.online || st.offlineCount > 0) ? tb(
+          () => this.openOfflineQueueDialog(),
+          !st.online ? 'alert-triangle' : (st.offlineReview > 0 ? 'alert-triangle' : 'clock'),
+          !st.online ? 'دون إنترنت' : (st.syncingOffline ? 'مزامنة…' : (st.offlineReview > 0 ? 'مراجعة طابور' : 'طابور محلي')),
+          {
+            title: 'طابور فواتير العمل دون إنترنت',
+            extra: !st.online ? '.qp-net-pill.is-off' : (st.offlineReview > 0 ? '.qp-net-pill.is-warn' : '.qp-net-pill.is-sync'),
+            badge: st.offlineCount || null,
+          },
+        ) : null,
         tb(() => this.priceCheck(), 'tag', 'فحص سعر', { key: 'F6', title: 'فحص السعر (F6)' }),
         tb(() => this.hold(), 'clock', 'تعليق', { key: 'F8', title: 'تعليق الفاتورة (F8)', badge: hn || null }),
         tb(() => this.goTab('shift'), s ? 'receipt' : 'clock', shTxt, { title: 'الوردية وإغلاقها وتقرير Z', extra: !s ? '.bad' : s.status === 'pending' ? '.warn' : '' }),
@@ -627,12 +690,46 @@ class Terminal {
     } catch (e) {
       if (seq !== this.quoteSeq) return;
       if (e.code === 'PIN_REQUIRED') { this.locked(); return; }
+      if (e.code === 'NETWORK' || !this.st.online || e.status === 502 || e.status === 503 || e.status === 504) {
+        const localQ = this.buildOfflineQuote();
+        if (localQ) {
+          this.st.online = false;
+          st.quote = localQ;
+          st.quoteKey = key;
+          st.quoteErr = null;
+          if (this.topEl) this.paintTop();
+          this.paintCart();
+          this.broadcastCart();
+          return;
+        }
+      }
       st.quote = null;
       st.quoteKey = key;
       st.quoteErr = e.details?.reason === 'NO_PRICE' ? `السطر ${e.details?.line ?? ''}: لا سعر بيع لهذا الصنف أو الوحدة.` : posError(e);
     }
     this.paintCart();
     this.broadcastCart();
+  }
+
+  /** تسعير محلي احتياطي من الكتالوج المخزّن عند انقطاع الإنترنت بالكامل (الدفعة 15). */
+  buildOfflineQuote() {
+    const st = this.st;
+    const lines = [];
+    let gross = 0;
+    for (const l of st.cart.lines) {
+      const info = this.info.get(l.variant);
+      if (!info || !Number.isFinite(Number(info.price))) return null;
+      const u = (info.units || []).find((x) => x.unit === l.unit);
+      const factor = Number(u?.factor || 1);
+      const unitPrice = l.price !== undefined ? r3(Number(l.price)) : r3(Number(info.price) * factor);
+      const lineDisc = r3(Number(l.discount || 0));
+      const lineNet = r3(Math.max(0, Number(l.qty) * unitPrice - lineDisc));
+      gross = r3(gross + lineNet);
+      lines.push({ variant: l.variant, qty: l.qty, unit: l.unit, price: unitPrice, discount: lineDisc, total: lineNet, source: 'offline' });
+    }
+    const cartDisc = r3(Number(st.cart.discount || 0));
+    const total = r3(Math.max(0, gross - cartDisc));
+    return { offline: true, fingerprint: null, lines, subtotal: gross, discount: cartDisc, total, cash_total: total };
   }
 
   /** التسعير الحالي فقط: رد الخادم لسلة غير السلة المعروضة (تغيّرت قبل وصوله أو بعده) لا يُعرض ولا يُبنى عليه، وإلا زحفت أسعار السطور بعد حذف سطر. */
@@ -1381,7 +1478,14 @@ class Terminal {
     st.paying = true;
     this.paintCart();
     try {
-      let r = await this.op('pos.checkout', payload());
+      const allowOffline = !(legs.credit > 0) && !(legs.store_credit > 0);
+      if (q.offline && !allowOffline) {
+        toast('البيع الآجل أو برصيد الزبون غير متاح دون إنترنت؛ استخدم الدفع النقدي أو البطاقة.', { kind: 'error' });
+        return;
+      }
+      let r = (q.offline && allowOffline)
+        ? { unknown: true, operationId: null }
+        : await this.op('pos.checkout', payload(), { silentUnknown: allowOffline });
       const avail = st.cart.customerAvail;
       if (this.reason(r) === 'APPROVAL_REQUIRED' && legs.credit > 0 && (avail === undefined || legs.credit > avail)) {
         const ap = await this.approval({ action: 'credit_over_limit', shift: s.id, amount: legs.credit, cart: this.cartPayload() }, 'آجل فوق حد الائتمان',
@@ -1390,7 +1494,34 @@ class Terminal {
         approvals.push(ap);
         r = await this.op('pos.checkout', payload());
       }
-      if (r.unknown) return;
+      if (r.unknown) {
+        if (allowOffline) {
+          const snap = payload();
+          const entry = await enqueueOfflineSale({
+            operationId: r.operationId,
+            registerId: this.me?.registerId || null,
+            shiftId: s.id,
+            path: posCommandPath('pos.checkout'),
+            payload: snap,
+            occurredAt: new Date().toISOString(),
+            summary: {
+              total: Number(q.total || 0),
+              lines: st.cart.lines.length,
+              cash: legs.cash || 0,
+              card: legs.card || 0,
+              customerName: st.cart.customerName || null,
+            },
+          });
+          st.cart = { lines: [], discount: 0, customer: null };
+          st.active = null;
+          st.approval = null;
+          st.apMsg = null;
+          this.changed();
+          await this.refreshOfflineCount();
+          toast(`انقطع الاتصال — حُفظت الفاتورة ${entry.localNo} محلياً وستُزامن تلقائياً عند العودة.`);
+        }
+        return;
+      }
       if (r.error) {
         const why = this.reason(r);
         if (why === 'QUOTE_STALE' || why === 'APPROVAL_CART_CHANGED') { st.quoteKey = undefined; this.requote(); }
@@ -1428,6 +1559,147 @@ class Terminal {
     }
     toast(`تمّ البيع${rc?.number ? ` ${rc.number}` : ''}.${change > 0 ? ` الباقي للزبون ${money(change)} د.ل` : ''}${legs.credit > 0 ? ` وآجلاً ${money(legs.credit)}` : ''}`, { kind: 'success' });
     if (rc && st.settings?.print_on_checkout !== false) printSale(rc, 'receipt');
+  }
+
+  // ── طابور العمل دون إنترنت والمزامنة الآلية (الدفعة 15) ──
+  async refreshOfflineCount() {
+    const items = await listOfflineSales(null, { registerId: this.me?.registerId || null });
+    this.st.offlineCount = items.length;
+    this.st.offlineReview = items.filter((x) => x.status === 'needs_review').length;
+    if (this.topEl) this.paintTop();
+    return items;
+  }
+
+  onOffline() {
+    this.st.online = false;
+    if (this.topEl) this.paintTop();
+    toast('انقطع الاتصال بالإنترنت — ستُحفظ فواتير النقد والبطاقة محلياً حتى عودته.');
+  }
+
+  async onOnline() {
+    this.st.online = true;
+    if (this.topEl) this.paintTop();
+    await this.syncOffline({ silentEmpty: true });
+  }
+
+  async syncOffline({ includeReview = false, silentEmpty = false } = {}) {
+    if (this.st.syncingOffline) return null;
+    this.st.syncingOffline = true;
+    if (this.topEl) this.paintTop();
+    try {
+      const stats = await syncOfflineQueue({
+        includeReview,
+        registerId: this.me?.registerId || null,
+        executor: async (item) => {
+          let pl = item.payload;
+          if (!pl?.fingerprint && pl?.cart) {
+            let freshQ;
+            try {
+              freshQ = (await post(`${POS}/quote`, { cart: pl.cart })).body;
+            } catch (e) {
+              if (e?.code === 'PIN_REQUIRED') {
+                this.locked();
+                return { ok: false, unknown: true };
+              }
+              if (e?.code === 'NETWORK' || e?.status === 502 || e?.status === 503 || e?.status === 504) {
+                return { ok: false, unknown: true };
+              }
+              return { ok: false, unknown: false, error: e };
+            }
+            const expected = r3(Number(item.summary?.total || 0));
+            const actual = r3(Number(freshQ?.total || 0));
+            if (Math.abs(actual - expected) > 0.001) {
+              return {
+                ok: false,
+                unknown: false,
+                error: { message: `تغيّر السعر أثناء انقطاع الإنترنت (المحلي ${money(expected)} مقابل الخادم ${money(actual)} د.ل)` },
+              };
+            }
+            pl = { ...pl, fingerprint: freshQ.fingerprint };
+          }
+          const res = await command(item.path, pl, {
+            operationId: item.operationId,
+            occurredAt: item.occurredAt,
+          });
+          if (res?.error?.code === 'PIN_REQUIRED') {
+            this.locked();
+            return { ok: false, unknown: true };
+          }
+          return res;
+        },
+      });
+      await this.refreshOfflineCount();
+      if (stats.synced > 0) {
+        toast(`تمت مزامنة ${stats.synced} فاتورة معلّقة بنجاح.`, { kind: 'success' });
+        this.loadCatalog().catch(() => {});
+      } else if (!silentEmpty && stats.total === 0) {
+        toast('لا توجد فواتير معلّقة للمزامنة.');
+      }
+      if (stats.needsReview > 0) {
+        toast(`توجد ${stats.needsReview} فاتورة تحتاج مراجعة في الطابور المحلي.`, { kind: 'error' });
+      }
+      return stats;
+    } finally {
+      this.st.syncingOffline = false;
+      if (this.topEl) this.paintTop();
+    }
+  }
+
+  async openOfflineQueueDialog() {
+    await openDialog((panel, close) => {
+      const host = h('div');
+      const renderList = async () => {
+        const items = await this.refreshOfflineCount();
+        const rows = items.length
+          ? h('div.qp-off-list', {}, ...items.map((it) => {
+              const isRev = it.status === 'needs_review';
+              const dt = it.occurredAt ? new Date(it.occurredAt).toLocaleTimeString('ar-LY', { hour: '2-digit', minute: '2-digit' }) : '';
+              return h('div.qp-off-row', {},
+                h('div.qp-off-meta', {},
+                  h('div.qp-off-head', {},
+                    h('strong', { dir: 'ltr' }, it.localNo || it.operationId.slice(0, 8)),
+                    h(`span.qp-off-badge.${isRev ? 'is-review' : 'is-pending'}`, {}, isRev ? 'تحتاج مراجعة' : 'بانتظار المزامنة'),
+                    dt ? h('span.qd-muted', {}, dt) : null),
+                  h('div.qd-muted', {},
+                    `${it.summary?.lines || 0} صنف${it.summary?.customerName ? ` · ${it.summary.customerName}` : ''}`),
+                  it.lastError ? h('p.qp-off-err', {}, it.lastError) : null),
+                h('div.qp-off-amt', { dir: 'ltr' }, `${money(it.summary?.total || 0)} د.ل`),
+                isRev ? h('button.qd-btn-secondary', {
+                  type: 'button',
+                  title: 'إزالة من الطابور بعد المراجعة',
+                  on: {
+                    click: async () => {
+                      await removeOfflineSale(it.operationId);
+                      await renderList();
+                    },
+                  },
+                }, icon('trash-2', { size: 15 })) : null);
+            }))
+          : h('p.qd-muted', {}, 'لا توجد فواتير معلّقة في الطابور المحلي حالياً.');
+
+        mount(host, [
+          h('h2', {}, 'طابور العمل دون إنترنت'),
+          h('p.qd-muted', {}, this.st.online
+            ? 'الاتصال متاح الآن. تُرسل الفواتير بالترتيب بنفس معرّف العملية لمنع التكرار.'
+            : 'الجهاز غير متصل بالإنترنت حالياً. ستُزامن الفواتير تلقائياً فور عودة الاتصال.'),
+          rows,
+          h('div.qd-modal-actions', {},
+            items.length ? h('button.qd-btn-primary', {
+              type: 'button',
+              disabled: !this.st.online || this.st.syncingOffline,
+              on: {
+                click: async () => {
+                  await this.syncOffline({ includeReview: true });
+                  await renderList();
+                },
+              },
+            }, this.st.syncingOffline ? 'جارٍ المزامنة…' : 'مزامنة الآن') : null,
+            h('button.qd-btn-secondary', { type: 'button', on: { click: () => close() } }, 'إغلاق')),
+        ]);
+      };
+      mount(panel, host);
+      renderList();
+    });
   }
 
   /** إعادة طباعة آخر إيصال من هذه النقطة: «نسخة رقم n»، بسياسة reprint. */
@@ -1619,6 +1891,12 @@ class Terminal {
 
   async closeShift() {
     const s = this.shift();
+    const unsynced = await listOfflineSales(null, { registerId: this.me?.registerId || null });
+    if (unsynced.length > 0) {
+      toast(`توجد ${unsynced.length} فاتورة غير متزامنة في الطابور المحلي؛ زامنها أو راجعها قبل إغلاق الوردية.`, { kind: 'error' });
+      this.openOfflineQueueDialog();
+      return;
+    }
     const { value, denominations } = this.countPayload();
     const sure = await openDialog((panel, close) => mount(panel, [h('h2', {}, `تسليم العد ${money(value)} د.ل؟`), h('p.qd-muted', {}, 'يُسلَّم العد مرة واحدة ولا يُعدَّل بعده.'),
       this.held().length ? h('p.qd-form-error', {}, 'الفواتير المعلّقة على هذا الجهاز تُحذف عند الإغلاق.') : null,

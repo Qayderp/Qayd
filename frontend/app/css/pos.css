@@ -472,3 +472,33 @@ tr.qp-win td { background: var(--ds-ok-bg); }
   .qp-srow { flex-wrap: wrap; }
   .qp-scan { flex: 1 1 100%; min-width: 0; }
 }
+
+/* مؤشر وطابور العمل دون إنترنت في نقطة البيع (الدفعة 15) */
+.qp-net-pill.is-off {
+  background: var(--ds-danger-bg); color: var(--ds-danger); border-color: var(--ds-danger);
+}
+.qp-net-pill.is-warn {
+  background: var(--ds-warn-bg); color: var(--ds-warn); border-color: var(--ds-warn);
+}
+.qp-net-pill.is-sync {
+  background: var(--ds-accent-subtle); color: var(--ds-accent); border-color: var(--ds-accent);
+}
+.qp-off-list {
+  display: flex; flex-direction: column; gap: 10px;
+  max-height: 360px; overflow-y: auto; margin: 12px 0;
+}
+.qp-off-row {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  padding: 12px 14px; border-radius: var(--ds-radius-md);
+  background: var(--ds-surface-soft); border: 1px solid var(--ds-border);
+}
+.qp-off-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.qp-off-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.qp-off-badge {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+  font-size: var(--ds-text-xs); font-weight: 700;
+}
+.qp-off-badge.is-pending { background: var(--ds-accent-subtle); color: var(--ds-accent); }
+.qp-off-badge.is-review { background: var(--ds-warn-bg); color: var(--ds-warn); }
+.qp-off-err { font-size: var(--ds-text-xs); color: var(--ds-danger); margin: 2px 0 0; }
+.qp-off-amt { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }

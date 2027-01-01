@@ -40,7 +40,33 @@ export async function savedDevice() {
   }
 }
 
+const DEVICE_ME_KEY = (fp) => `qayd.pos.device.me.v1:${fp || 'default'}`;
+
+export function saveCachedDeviceMe(fp, me) {
+  if (!me?.registerId || !me?.operator) return;
+  try { localStorage.setItem(DEVICE_ME_KEY(fp), JSON.stringify({ me, savedAt: Date.now() })); } catch { /* ignore */ }
+}
+
+export function clearCachedDeviceMe(fp) {
+  try { localStorage.removeItem(DEVICE_ME_KEY(fp)); } catch { /* ignore */ }
+}
+
+function loadCachedDeviceMe(fp) {
+  try {
+    const raw = localStorage.getItem(DEVICE_ME_KEY(fp));
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (!parsed?.me?.registerId || !parsed?.me?.operator) return null;
+    // لا يُستعاد إلا إذا كانت هناك جلسة وردية مفتوحة محفوظة لنفس نقطة البيع
+    if (!localStorage.getItem(`qayd.pos.session.v1:${parsed.me.registerId}`)) return null;
+    return parsed.me;
+  } catch {
+    return null;
+  }
+}
+
 export async function forgetDevice() {
+  const rec = await savedDevice();
+  clearCachedDeviceMe(rec?.fingerprint);
   try { await tx('readwrite', (s) => s.delete(KEY)); } catch { /* لا شيء محفوظ */ }
 }
 
@@ -85,14 +111,28 @@ export async function readyDevice() {
   const rec = await savedDevice();
   if (!rec) return null; // متصفح غير مسجَّل: لا طلب أصلاً
   let me = await deviceMe();
-  if (me) return { me, rec };
+  if (me) {
+    if (me.operator && me.registerId) saveCachedDeviceMe(rec.fingerprint, me);
+    else clearCachedDeviceMe(rec.fingerprint);
+    return { me, rec };
+  }
   try {
     await signInDevice(rec);
   } catch (error) {
+    const isOutage = error?.code === 'NETWORK' || error?.status === 502 || error?.status === 503 || error?.status === 504;
+    if (isOutage) {
+      const cachedMe = loadCachedDeviceMe(rec.fingerprint);
+      if (cachedMe) return { me: cachedMe, rec, offline: true };
+    }
     return { rec, error };
   }
   me = await deviceMe();
-  return me ? { me, rec } : { rec, error: { code: 'AUTH_FAILED' } };
+  if (me) {
+    if (me.operator && me.registerId) saveCachedDeviceMe(rec.fingerprint, me);
+    else clearCachedDeviceMe(rec.fingerprint);
+    return { me, rec };
+  }
+  return { rec, error: { code: 'AUTH_FAILED' } };
 }
 
 /** مسارات الجهاز: قراءات وأوامر بسياق الكاشير (لا جلسة مستخدم). */

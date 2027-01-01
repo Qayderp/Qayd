@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="قيد">
+  <defs>
+    <linearGradient id="qaydBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F766E"/>
+      <stop offset="100%" stop-color="#064E3B"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#qaydBg)"/>
+  <circle cx="256" cy="230" r="108" fill="none" stroke="#ECFDF5" stroke-width="28"/>
+  <path d="M256 338 L256 410 M216 392 L296 392" stroke="#5EEAD4" stroke-width="26" stroke-linecap="round"/>
+  <circle cx="222" cy="192" r="16" fill="#5EEAD4"/>
+  <circle cx="290" cy="192" r="16" fill="#5EEAD4"/>
+</svg>

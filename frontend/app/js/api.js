@@ -166,31 +166,35 @@ const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
  * النتيجة: { ok:true, result } أو، عند انقطاع الشبكة أو OUTCOME_UNKNOWN، { ok:false, unknown:true, retry() }
  * — لا إعادة آلية لهذه الحالة، بل زر «تحقّق» يستدعي retry() بالمعرّف نفسه.
  */
-export async function command(path, payload, { intent, expectedVersion, occurredAt } = {}) {
+export async function command(path, payload, { intent, expectedVersion, occurredAt, operationId } = {}) {
   const key = intent || path;
-  const hash = await hashPayload(payload);
-  let entry = pending.get(key);
-  if (!entry || entry.hash !== hash) {
-    entry = { operationId: newOperationId(), hash };
-    pending.set(key, entry);
+  let opId = operationId;
+  if (!opId) {
+    const hash = await hashPayload(payload);
+    let entry = pending.get(key);
+    if (!entry || entry.hash !== hash) {
+      entry = { operationId: newOperationId(), hash };
+      pending.set(key, entry);
+    }
+    opId = entry.operationId;
   }
-  const body = { operationId: entry.operationId, version: 1, payload, ...(expectedVersion ? { expectedVersion } : {}), ...(occurredAt ? { occurredAt } : {}) };
+  const body = { operationId: opId, version: 1, payload, ...(expectedVersion ? { expectedVersion } : {}), ...(occurredAt ? { occurredAt } : {}) };
 
   const attempt = async (n) => {
     let res;
     try {
       res = await rawRequest('POST', path, body);
     } catch {
-      return { ok: false, unknown: true, operationId: entry.operationId, retry: () => attempt(1) };
+      return { ok: false, unknown: true, operationId: opId, retry: () => attempt(1) };
     }
     const parsed = await parseBody(res);
     if (res.ok) {
-      pending.delete(key);
+      if (!operationId) pending.delete(key);
       return { ok: true, result: parsed };
     }
     const err = new ApiError(parsed, res.status, retryAfterOf(res));
-    if (err.code === 'OUTCOME_UNKNOWN') {
-      return { ok: false, unknown: true, operationId: entry.operationId, retry: () => attempt(1) };
+    if (err.code === 'OUTCOME_UNKNOWN' || res.status === 502 || res.status === 503 || res.status === 504) {
+      return { ok: false, unknown: true, operationId: opId, retry: () => attempt(1) };
     }
     if (RETRYABLE.has(err.code) && n < MAX_ATTEMPTS) {
       await sleep(err.retryAfter * 1000);
