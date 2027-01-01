@@ -1,0 +1,319 @@
+/* صفحة عرض المستند المشارك (فاتورة مبيعات / عرض سعر / كشف حساب عميل) — RTL قابلة للطباعة A4/PDF */
+:root {
+  --sp-bg: #f4f5f7;
+  --sp-card: #ffffff;
+  --sp-ink: #111827;
+  --sp-muted: #5b6472;
+  --sp-border: #e5e7eb;
+  --sp-soft: #f9fafb;
+  --sp-brand: #0f766e;
+  --sp-brand-dark: #115e59;
+  --sp-wa: #16a34a;
+  --sp-danger: #b91c1c;
+  --sp-radius: 14px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--sp-bg);
+  color: var(--sp-ink);
+  font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+.sp-app {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 16px 14px 48px;
+}
+
+.sp-bar {
+  position: sticky;
+  top: 10px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius);
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+}
+
+.sp-bar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.sp-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--sp-border);
+  background: var(--sp-card);
+  color: var(--sp-ink);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sp-btn-primary {
+  background: var(--sp-brand);
+  border-color: var(--sp-brand);
+  color: #ffffff;
+}
+
+.sp-btn-primary:hover {
+  background: var(--sp-brand-dark);
+}
+
+.sp-btn-wa {
+  background: var(--sp-wa);
+  border-color: var(--sp-wa);
+  color: #ffffff;
+}
+
+.sp-sheet {
+  background: var(--sp-card);
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius);
+  padding: 24px 22px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.05);
+}
+
+.sp-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  border-bottom: 2px solid var(--sp-ink);
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+}
+
+.sp-co-name {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+.sp-doc-badge {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--sp-soft);
+  border: 1px solid var(--sp-border);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--sp-brand-dark);
+}
+
+.sp-doc-meta {
+  text-align: end;
+}
+
+.sp-doc-no {
+  font-size: 1.15rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-muted {
+  color: var(--sp-muted);
+  font-size: 0.88rem;
+}
+
+.sp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.sp-kv {
+  background: var(--sp-soft);
+  border: 1px solid var(--sp-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.sp-kv-k {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--sp-muted);
+  margin-bottom: 2px;
+}
+
+.sp-kv-v {
+  font-weight: 700;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--sp-border);
+  border-radius: 10px;
+  margin-bottom: 18px;
+}
+
+.sp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.sp-table th, .sp-table td {
+  padding: 10px 10px;
+  border-bottom: 1px solid var(--sp-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.sp-table th {
+  background: var(--sp-soft);
+  font-weight: 700;
+  font-size: 0.82rem;
+  color: var(--sp-muted);
+  white-space: nowrap;
+}
+
+.sp-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.sp-num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sp-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.sp-box {
+  background: var(--sp-soft);
+  border: 1px solid var(--sp-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.sp-box h3 {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+}
+
+.sp-total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 0;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-grand {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 2px solid var(--sp-ink);
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.sp-note {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--sp-soft);
+  border: 1px dashed var(--sp-border);
+  font-size: 0.88rem;
+}
+
+.sp-footer {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--sp-border);
+  text-align: center;
+  color: var(--sp-muted);
+  font-size: 0.84rem;
+}
+
+.sp-state {
+  text-align: center;
+  padding: 40px 20px;
+}
+
+.sp-state h1 {
+  margin: 0 0 8px;
+  font-size: 1.3rem;
+}
+
+.sp-state-err h1 {
+  color: var(--sp-danger);
+}
+
+.sp-skel {
+  background: linear-gradient(90deg, #eceff3 25%, #f5f7fa 50%, #eceff3 75%);
+  background-size: 200% 100%;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  animation: sp-pulse 1.4s ease-in-out infinite;
+}
+.sp-skel-title { height: 28px; width: 45%; }
+.sp-skel-sub { height: 18px; width: 30%; margin-bottom: 24px; }
+.sp-skel-row { height: 42px; width: 100%; }
+
+@keyframes sp-pulse {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (max-width: 600px) {
+  .sp-sheet { padding: 16px 14px; }
+  .sp-doc-meta { text-align: start; }
+}
+
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  html, body { background: #ffffff !important; }
+  .sp-app { max-width: none; padding: 0; }
+  .sp-bar { display: none !important; }
+  .sp-sheet {
+    border: none;
+    box-shadow: none;
+    border-radius: 0;
+    padding: 0;
+  }
+  .sp-table-wrap { overflow: visible; }
+  .sp-table tr, .sp-summary, .sp-kv { break-inside: avoid; }
+}

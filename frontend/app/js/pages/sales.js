@@ -16,6 +16,7 @@ import { pickItems } from '../components/item-picker.js';
 import { icon } from '../icons.js';
 import { money } from '../format.js';
 import { printSale, saleTotals, SALE_STATUS, PAY_METHOD } from '../sales-doc.js';
+import { openShareDialog } from '../lib/share-dialog.js';
 import { base, loadWarehouses, loadAll, today, qty, num } from './inventory-common.js';
 import { searchBar, query, treasuryOptions, partyOptions, runCommand, field, info, backTo } from './finance-common.js';
 import { posError as salesError, SOURCE } from './pos-common.js';
@@ -332,6 +333,15 @@ registerPage('sales-invoices', (container) => {
       backTo('فواتير البيع', showList),
       h('div.qd-inv-head', {}, h('h1', {}, 'فاتورة بيع ', h('span.qd-code', { dir: 'ltr' }, inv.number || ''), ' ', chip('posted')),
         h('div.qd-inv-wbtools', {}, printMenu((k) => printSale(inv, k)),
+          h('button.qd-btn-secondary', { type: 'button', on: { click: () => openShareDialog({
+            docType: 'sales_invoice',
+            docId: inv.id,
+            docLabel: `فاتورة المبيعات ${inv.number || ''}`.trim(),
+            customerName: inv.customerName || '',
+            customerPhone: inv.customerPhone || '',
+            currency: inv.store?.currency || '',
+            total: inv.total,
+          }) } }, 'مشاركة / واتساب'),
           inv.entry && hasAny(['accounting.rules.manage', 'reports.finance']) ? h('a.qd-btn-secondary', { href: `#/accounting/journal?entry=${inv.entry}` }, icon('calculator', { size: 16 }), ' القيد المحاسبي') : null,
           hasAny(['sales.return']) ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => { window.location.hash = `#/sales/returns?invoice=${inv.id}`; } } }, 'مرتجع') : null)),
       h('div.qd-si-head', {}, info('التاريخ', inv.date), info('القناة', `${CHANNEL[inv.channel] || inv.channel}${inv.registerName ? ` · ${inv.registerName}` : ''}`),
@@ -395,6 +405,14 @@ registerPage('sales-customers', (container) => {
     const avail = r3(Number(c.creditLimit || 0) - Number(c.balance || 0));
     mount(page, [backTo('العملاء', showList),
       h('div.qd-inv-head', {}, h('h1', {}, c.name), h('div.qd-inv-wbtools', {},
+        h('button.qd-btn-secondary', { type: 'button', on: { click: () => openShareDialog({
+          docType: 'customer_statement',
+          docId: c.id,
+          docLabel: `كشف حساب ${c.name}`,
+          customerName: c.name,
+          customerPhone: c.phone || '',
+          total: c.balance,
+        }) } }, 'مشاركة كشف الحساب'),
         canLimit ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => setLimit(c, msg) } }, 'حد الائتمان') : null,
         canLimit ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => setTerms(c, msg) } }, 'مدة السداد') : null,
         canRep ? h('button.qd-btn-primary', { type: 'button', on: { click: () => assignRep(c, msg) } }, 'تعيين مندوب') : null)),

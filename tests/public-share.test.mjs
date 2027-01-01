@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { COMMANDS } from '../server/v2/commands/registry.js';
 import { COMPANY_READS, readArgs, readSql } from '../server/v2/authz/registry.js';
 import { handlePublicShare, mapPublicShareError } from '../server/v2/http/share-public.js';
+import { fmtMoney, fmtQty, normalizeLyPhone, buildWhatsappHref } from '../frontend/app/js/share-public.js';
+import { buildShareWhatsappMessage } from '../frontend/app/js/lib/share-dialog.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VALID_TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde';
@@ -189,4 +191,42 @@ test('HTTP handlePublicShare: enforces GET/HEAD only, rejects malformed tokens b
   await handlePublicShare(reqRev, resRev, reqRev.url, 'req-4', { pool: poolRevoked, config: { origin: 'https://qayd.ly' } });
   assert.equal(resRev.state.status, 410);
   assert.equal(JSON.parse(resRev.state.body).error, 'SHARE_REVOKED');
+});
+
+test('Frontend Batch 17: Libyan phone normalization, WhatsApp URI safety, and money formatting', () => {
+  assert.equal(normalizeLyPhone('0912345678'), '218912345678');
+  assert.equal(normalizeLyPhone('+218 92-555-1234'), '218925551234');
+  assert.equal(normalizeLyPhone('00218911112233'), '218911112233');
+  assert.equal(normalizeLyPhone(''), '');
+
+  const waWithPhone = buildWhatsappHref('0912345678', 'فاتورة رقم 1');
+  assert.ok(waWithPhone.startsWith('whatsapp://send?phone=218912345678&text='));
+  const waNoPhone = buildWhatsappHref('', 'فاتورة رقم 1');
+  assert.ok(waNoPhone.startsWith('whatsapp://send?text='));
+
+  assert.equal(fmtMoney(125.5, 'LYD'), '125.500 د.ل');
+  assert.equal(fmtQty(2.5), '2.5');
+  assert.equal(fmtQty(3), '3');
+
+  const msgLyd = buildShareWhatsappMessage({ docLabel: 'فاتورة 1', customerName: 'أحمد', total: 100, currency: 'LYD', shareUrl: 'https://qayd.ly/share.html?t=abc' });
+  assert.ok(msgLyd.includes('100.000 د.ل') && msgLyd.includes('أحمد'));
+  const msgUsd = buildShareWhatsappMessage({ docLabel: 'عرض سعر 2', customerName: '', total: 50, currency: 'USD', shareUrl: 'https://qayd.ly/share.html?t=xyz' });
+  assert.ok(msgUsd.includes('50.000 USD'));
+});
+
+test('Frontend Batch 17 contract: share.html, share-public.css @media print, sales.js & commercial-docs.js wiring', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'frontend/app/share.html'), 'utf8');
+  assert.ok(html.includes('dir="rtl"') && html.includes('noindex, nofollow') && html.includes('/js/share-public.js'));
+
+  const css = fs.readFileSync(path.join(ROOT, 'frontend/app/css/share-public.css'), 'utf8');
+  assert.ok(css.includes('@media print') && css.includes('size: A4 portrait'));
+
+  const salesSrc = fs.readFileSync(path.join(ROOT, 'frontend/app/js/pages/sales.js'), 'utf8');
+  assert.ok(salesSrc.includes("docType: 'sales_invoice'") && salesSrc.includes("docType: 'customer_statement'"));
+
+  const cdSrc = fs.readFileSync(path.join(ROOT, 'frontend/app/js/pages/commercial-docs.js'), 'utf8');
+  assert.ok(cdSrc.includes("docType: 'quotation'") && cdSrc.includes('مشاركة / واتساب'));
+
+  const headers = fs.readFileSync(path.join(ROOT, 'frontend/app/_headers'), 'utf8');
+  assert.ok(headers.includes('/share.html') && headers.includes('X-Robots-Tag: noindex, nofollow'));
 });

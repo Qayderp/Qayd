@@ -6,6 +6,10 @@
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
 
+/share.html
+  Cache-Control: public, max-age=0, must-revalidate
+  X-Robots-Tag: noindex, nofollow
+
 /sw.js
   Cache-Control: no-cache, no-store, must-revalidate
 

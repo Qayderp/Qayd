@@ -7,6 +7,7 @@ import { hasAny } from '../state.js';
 import { registerPage } from '../router.js';
 import { openDialog, confirmDialog } from '../components/dialog.js';
 import { toast } from '../components/toast.js';
+import { openShareDialog } from '../lib/share-dialog.js';
 import { errorBox } from '../components/form.js';
 import { money } from '../format.js';
 import { base, loadWarehouses, loadAll, today, qty, num } from './inventory-common.js';
@@ -164,6 +165,17 @@ registerPage('commercial-docs', (container) => {
                   });
                   if (ok) changeStatus(d, 'cancelled');
                 } } }, 'إلغاء')
+                : null,
+              d.doc_type === 'quotation'
+                ? h('button.qd-btn-ghost', { type: 'button', on: { click: () => openShareDialog({
+                  docType: 'quotation',
+                  docId: d.id,
+                  docLabel: `عرض السعر ${d.doc_no}`,
+                  customerName: d.party_name || '',
+                  customerPhone: d.party_phone || '',
+                  partyId: d.party_id || null,
+                  total: d.total,
+                }) } }, 'مشاركة / واتساب')
                 : null,
               h('button.qd-btn-ghost', { type: 'button', on: { click: () => printDoc(d) } }, 'طباعة'),
             )),
