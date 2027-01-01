@@ -16,7 +16,7 @@ export const cbase = () => `/api/v2/companies/${getState().companyId}`;
  */
 /** نافذة تأكيد الهوية عند REAUTH_REQUIRED (كلمة المرور + رمز التحقق إن كان MFA مفعّلاً). */
 async function promptReauth() {
-  const needsCode = Boolean(getState().user?.mfa);
+  const needsCode = Boolean(getState().me?.mfa);
   return openDialog((panel, close) => {
     const pass = h('input', { type: 'password', autocomplete: 'current-password', required: true });
     const code = needsCode ? h('input', { type: 'text', inputmode: 'numeric', maxlength: '6', autocomplete: 'one-time-code', dir: 'ltr', required: true }) : null;

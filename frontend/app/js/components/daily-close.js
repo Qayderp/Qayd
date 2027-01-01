@@ -150,7 +150,7 @@ async function runDailyCloseAudit(cid, baseCurrency) {
   // 4. استثناءات توريد شركات التوصيل (COD)
   if (hasAny(['logistics.view', 'courier.manage', 'courier.remittance.record', 'courier.remittance.settle', 'courier.remittance.resolve', 'reports.finance'])) {
     tasks.push(
-      list(`${base}/remittance-exceptions`).then((res) => {
+      list(`${base}/remittance-exceptions?status=open`).then((res) => {
         const n = (res.items || []).length;
         const ok = n === 0;
         checks.push({

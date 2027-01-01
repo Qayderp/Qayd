@@ -11,6 +11,7 @@ import { hasAny, getState } from '../state.js';
 import { registerPage } from '../router.js';
 import { renderTable } from '../components/table.js';
 import { openDialog, confirmDialog } from '../components/dialog.js';
+import { reauthPrompt as sharedReauthPrompt } from '../components/second-factor.js';
 import { toast } from '../components/toast.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
 import { reasonDialog } from '../components/doc-lines.js';
@@ -367,21 +368,9 @@ async function settingsDialog() {
 
 // ——— المخزون ← فحص المرتجعات ———
 function reauthPrompt() {
-  return openDialog((panel, close) => {
-    const pass = h('input', { type: 'password', autocomplete: 'current-password', required: true });
-    const code = h('input', { type: 'text', inputmode: 'numeric', maxlength: 6, autocomplete: 'one-time-code', dir: 'ltr', required: true });
-    const err = h('div');
-    let busy = false;
-    mount(panel, [h('h2', {}, 'تأكيد هويتك'), h('p.qd-muted', {}, 'التخفيض والإتلاف يمسّان الحسابات، فيلزمهما كلمة المرور ورمز التحقق.'), err,
-      h('form', { on: { submit: async (e) => {
-        e.preventDefault();
-        if (busy) return;
-        busy = true; mount(err, []);
-        try { await post('/api/v2/auth/reauth', { password: pass.value, code: code.value.trim() }); close(true); } catch (x) { busy = false; mount(err, errorBox(x.message)); }
-      } } }, h('label', {}, 'كلمة المرور', pass), h('label', {}, 'رمز التحقق', code),
-      h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(false) } }, 'إلغاء'), h('button.qd-btn-primary', { type: 'submit' }, 'تأكيد')))]);
-    setTimeout(() => pass.focus(), 30);
-  });
+  return sharedReauthPrompt(getState().me?.mfa
+    ? 'التخفيض والإتلاف يمسّان الحسابات، فيلزمهما كلمة المرور ورمز التحقق.'
+    : 'التخفيض والإتلاف يمسّان الحسابات، فيلزمهما تأكيد كلمة المرور.');
 }
 
 const DECISION = { sound: 'سليم: يعود للبيع', discounted: 'مخفَّض: يعود بقيمة أقل', scrap: 'تالف: يُشطب' };

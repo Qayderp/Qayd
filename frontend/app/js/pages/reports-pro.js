@@ -49,7 +49,7 @@ export async function openJournalDrillDown(entryId) {
     openDialog((panel, close) => {
       const lines = entry.lines || [];
       mount(panel, [
-        h('h2', {}, `أصل القيد المحاسبي #${entry.no || ''}`),
+        h('h2', {}, `أصل القيد المحاسبي #${entry.number || entry.no || ''}`),
         h('p.qd-muted', {}, `التاريخ: ${day(entry.entry_date)} · النوع: ${srcAr(entry.kind)}${entry.description ? ` · ${entry.description}` : ''}`),
         h('div.qd-table-wrap', {},
           h('table.qd-table', {},

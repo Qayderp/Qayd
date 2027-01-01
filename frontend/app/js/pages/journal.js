@@ -291,16 +291,18 @@ registerPage('journal', (container) => {
   async function openEntry(id) {
     mount(page, skeleton(5));
     doc = null;
-    let e; let row;
+    let e;
     try {
       if (!lookups) await loadLookups();
       e = await list(`${base()}/journal/${id}`);
-      row = (await list(`${base()}/journal-book?from=${day(e.entry_date)}&to=${day(e.entry_date)}`).catch(() => ({ items: [] }))).items?.find((x) => x.id === id);
     } catch (err) {
       mount(page, [backButton(), errorBox(accountingError(err) || err.message)]);
       return;
     }
-    const canReverse = canPost && e.kind === 'manual' && !row?.reversed_by;
+    const reversedBy = e.reversed_by || null;
+    const reversedByNumber = e.reversed_by_number || null;
+    const reversesNumber = e.reverses_number || null;
+    const canReverse = canPost && e.kind === 'manual' && !reversedBy;
     const note = h('div');
     const lines = e.lines || [];
     const dr = lines.reduce((a, l) => a + (Number(l.amount) > 0 ? Number(l.amount) : 0), 0);
@@ -309,8 +311,8 @@ registerPage('journal', (container) => {
       h('section.qd-card.qd-inv-wb', {},
         h('div.qd-inv-wbtop', {},
           h('div.qd-inv-wbtitle', {}, h('b', {}, `قيد ${KIND[e.kind] || e.kind}`), h('span.qd-code', { dir: 'ltr' }, e.number),
-            row?.reversed_by_number ? h('span.qd-chip.qd-chip-danger', {}, `معكوس بـ${row.reversed_by_number}`) : null,
-            row?.reverses_number ? h('span.qd-chip', {}, `يعكس ${row.reverses_number}`) : null),
+            reversedByNumber ? h('span.qd-chip.qd-chip-danger', {}, `معكوس بـ${reversedByNumber}`) : null,
+            reversesNumber ? h('span.qd-chip', {}, `يعكس ${reversesNumber}`) : null),
           h('div.qd-inv-wbtools', {}, canReverse ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => reverse(e, note) } }, 'عكس القيد') : null)),
         h('div.qd-inv-wbhdr', {},
           ...[['الفرع', branchName(e.branch_id)], ['التاريخ', day(e.entry_date)], ['البيان', e.description || '—'], ['السبب', e.reason || '—']]

@@ -18,6 +18,7 @@ const FILTERS = [['', 'الكل'], ['open', 'مفتوحة'], ['pending', 'بان
 registerPage('pos-shift', (container) => {
   const canApprove = hasAny(['pos.approve']);
   const canClose = hasAny(['pos.shift.close_any']);
+  const canJournal = hasAny(['accounting.rules.manage', 'reports.finance']);
   const s = { reqs: [], shifts: [], filter: canClose ? 'pending' : '', err: '' };
   const reqBox = h('section.qd-card.qp-card-pad', { 'aria-label': 'طلبات الموافقة' });
   const shBox = h('section.qd-card.qp-card-pad', { 'aria-label': 'الورديات' });
@@ -108,7 +109,10 @@ registerPage('pos-shift', (container) => {
         sh.approvedBy ? [h('dt', {}, 'اعتمد الفرق'), h('dd', {}, sh.approvedBy.name || '—')] : null),
       (z.moves || []).length ? h('table.qd-table.qp-moves', {}, h('thead', {}, h('tr', {}, h('th', {}, 'الحركة'), h('th', {}, 'المبلغ'), h('th', {}, 'الحالة'))),
         h('tbody', {}, ...z.moves.map((m) => h('tr', {}, h('td', {}, m.kind === 'drop' ? 'توريد من الدرج' : 'تعزيز'), h('td', {}, money(m.amount)), h('td', {}, m.status === 'received' ? 'مستلم' : 'في الطريق'))))) : null,
-      h('div.qd-modal-actions', {}, sh.status !== 'open' ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => printZ(z, reg) } }, icon('printer', { size: 16 }), ' تقرير Z 80mm') : null,
+      h('div.qd-modal-actions', {},
+        canJournal && sh.openingDifferenceEntry ? h('a.qd-btn-secondary', { href: `#/accounting/journal?entry=${sh.openingDifferenceEntry}`, on: { click: () => close() } }, 'قيد فرق الافتتاح') : null,
+        canJournal && sh.closeDifferenceEntry ? h('a.qd-btn-secondary', { href: `#/accounting/journal?entry=${sh.closeDifferenceEntry}`, on: { click: () => close() } }, 'قيد فرق الإغلاق') : null,
+        sh.status !== 'open' ? h('button.qd-btn-secondary', { type: 'button', on: { click: () => printZ(z, reg) } }, icon('printer', { size: 16 }), ' تقرير Z 80mm') : null,
         h('button.qd-btn-primary', { type: 'button', on: { click: () => close() } }, 'إغلاق'))]));
   }
 

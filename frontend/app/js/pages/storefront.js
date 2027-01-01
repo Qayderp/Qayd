@@ -7,6 +7,7 @@ import { getState, hasAny } from '../state.js';
 import { registerPage } from '../router.js';
 import { emptyState } from '../components/empty.js';
 import { openDialog } from '../components/dialog.js';
+import { reasonDialog } from '../components/doc-lines.js';
 import { toast } from '../components/toast.js';
 
 const fmtMoney = (n, cur = 'د.ل') => `${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} ${cur}`;
@@ -1339,7 +1340,12 @@ registerPage('store-orders', async (container) => {
             click: async () => {
               convertBtn.disabled = true;
               try {
-                await command(`/api/v2/companies/${co}/commands/store.convert_order`, { order: o.id });
+                const res = await command(`/api/v2/companies/${co}/commands/store.convert_order`, { order: o.id });
+                if (!res?.ok) {
+                  toast(res?.error?.message || 'تعذر التحويل — تأكد من اختيار الفرع والمستودع الافتراضي في إعدادات المتجر', 'error');
+                  convertBtn.disabled = false;
+                  return;
+                }
                 toast(`تم تحويل الطلب ${o.order_no} إلى طلب/حجز فعلي في قيد`, 'ok');
                 load();
               } catch (err) {
@@ -1356,9 +1362,27 @@ registerPage('store-orders', async (container) => {
           type: 'button',
           on: {
             click: async () => {
-              await command(`/api/v2/companies/${co}/commands/store.update_order_status`, { order: o.id, status: 'cancelled' });
-              toast(`تم إلغاء الطلب ${o.order_no}`, 'ok');
-              load();
+              const reason = await reasonDialog({
+                title: `إلغاء طلب المتجر ${o.order_no}`,
+                message: 'سيُغيَّر حالة الطلب إلى ملغى مع حفظ سبب الإلغاء في السجل.',
+                confirmLabel: 'تأكيد الإلغاء',
+                danger: true,
+              });
+              if (!reason) return;
+              cancelBtn.disabled = true;
+              try {
+                const res = await command(`/api/v2/companies/${co}/commands/store.update_order_status`, { order: o.id, status: 'cancelled', note: reason });
+                if (!res?.ok) {
+                  toast(res?.error?.message || 'تعذر إلغاء الطلب.', 'error');
+                  cancelBtn.disabled = false;
+                  return;
+                }
+                toast(`تم إلغاء الطلب ${o.order_no}`, 'ok');
+                load();
+              } catch (err) {
+                toast(err.message || 'تعذر إلغاء الطلب.', 'error');
+                cancelBtn.disabled = false;
+              }
             },
           },
         }, 'إلغاء')
