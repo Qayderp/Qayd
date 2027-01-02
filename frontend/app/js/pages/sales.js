@@ -275,7 +275,7 @@ registerPage('sales-invoices', (container) => {
       const unitCell = l.units && l.units.length > 1 ? h('select.qd-inv-mini', { 'aria-label': 'الوحدة', on: { change: (e) => { l.unit = e.target.value || null; l.price = null; touch(); requote(l); } } },
         ...l.units.map((u) => h('option', { value: u.base ? '' : u.unit, selected: (l.unit || '') === (u.base ? '' : u.unit) }, `${u.unit}${Number(u.factor) > 1 ? ` (${qty(u.factor)})` : ''}`))) : (l.unit || l.baseUnit || '—');
       return h('tr', {}, h('td.qd-muted', {}, String(i + 1)),
-        h('td', {}, h('div', {}, l.name || '—', l.label ? h('span.qd-muted', {}, ` · ${l.label}`) : null),
+        h('td', {}, h('div', {}, l.name || '—', l.label ? h('span.qd-muted', {}, ` (${l.label})`) : null),
           l.tracking === 'serial' ? h('input.qd-inv-mini', { value: l.serials || '', placeholder: 'الأرقام التسلسلية، بفاصلة', 'aria-label': 'الأرقام التسلسلية', on: { change: (e) => { l.serials = e.target.value; touch(); } } }) : null),
         h('td', {}, unitCell),
         h('td', {}, h('input.qd-inv-mini', { inputmode: 'decimal', value: String(l.qty), 'aria-label': 'الكمية', on: { change: (e) => { l.qty = num(e.target.value); touch(); paint(); } } })),
@@ -457,7 +457,7 @@ registerPage('sales-invoices', (container) => {
         h('div.qd-si-body', {},
           h('div.qd-table-wrap', {}, h('table.qd-table', {},
             h('thead', {}, h('tr', {}, ...['م', 'الصنف', 'الوحدة', 'الكمية', 'السعر', 'المصدر', 'الخصم %', 'الصافي'].map((x) => h('th', {}, x)))),
-            h('tbody', {}, ...(inv.lines || []).map((l, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, `${l.name}${l.label ? ` · ${l.label}` : ''}`), h('td', {}, l.unit),
+            h('tbody', {}, ...(inv.lines || []).map((l, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, `${l.name}${l.label ? ` (${l.label})` : ''}`), h('td', {}, l.unit),
               h('td', {}, qty(l.qty)), h('td', {}, money(l.price)), h('td.qd-muted', {}, SOURCE[l.source] || l.source || '—'), h('td', {}, Number(l.discount) ? qty(l.discount) : '—'), h('td', {}, money(l.net))))))),
           h('div.qd-si-foot', {},
             h('div', {}, h('h3', {}, 'الدفع'), ...(inv.payments || []).map((p) => info(PAY_METHOD[p.method] || p.method, `${money(p.amount)}${p.treasuryName ? ` · ${p.treasuryName}` : ''}`)),

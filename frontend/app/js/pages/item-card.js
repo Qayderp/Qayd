@@ -361,17 +361,57 @@ export async function renderItemCard(page, id, { onBack, canManage = false, tab 
       });
     }
 
-    const rows = (p.variants || []).map((v) => h('tr', {},
-      h('td', {}, h('b', {}, v.label || (v.values || []).map((x) => valueName.get(x)).filter(Boolean).join(' · ') || p.name)),
-      h('td', {}, v.sku ? h('span.qd-code', { dir: 'ltr' }, v.sku) : h('span.qd-muted', {}, '—')),
-      h('td', {}, (v.barcodes || []).filter((b) => !b.unit).map((b) => h('div', {}, barcodeCell(b.barcode)))),
-      h('td', {}, v.price == null ? '' : money(v.price)),
-      h('td', {}, v.status === 'active' ? h('span.qd-chip', {}, 'فعّال') : h('span.qd-chip.qd-muted', {}, 'موقوف')),
-      canManage ? h('td', {}, h('div.qd-inline-actions', {},
-        h('button.qd-link-btn', { type: 'button', on: { click: () => editVariantDialog(v) } }, 'تعديل المتغير'),
-        h('button.qd-link-btn', { type: 'button', on: { click: () => barcodesDialog(v) } }, 'باركودات'))) : null));
-    const list1 = h('section.qd-card', {}, h('h2', {}, `المتغيرات (${(p.variants || []).length})`),
-      h('div.qd-table-wrap', {}, h('table.qd-table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'المتغير'), h('th', {}, 'رمز الصنف'), h('th', {}, 'الباركود'), h('th', {}, 'السعر'), h('th', {}, 'الحالة'), canManage ? h('th', {}, 'إجراءات') : null)),
+    const vImgErr = h('div');
+    const rows = (p.variants || []).map((v) => {
+      const vFile = canManage ? h('input.qd-sr-file', {
+        type: 'file', accept: 'image/webp,image/jpeg,image/png', 'aria-label': `صورة المتغير ${v.label || ''}`,
+        on: {
+          change: async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (!f) return;
+            mount(vImgErr, null);
+            try {
+              const image = await compressProductToWebp(f);
+              await post(`${base()}/variants/${v.id}/image`, { image });
+              clearEtagCache();
+              after('حُفظت صورة المتغير.');
+            } catch (err) {
+              mount(vImgErr, errorBox(err.message));
+            }
+          },
+        },
+      }) : null;
+      const imgCell = h('div.qd-var-img-cell', {},
+        v.image_url
+          ? h('img.qd-var-thumb', { src: v.image_url, alt: v.label || p.name, loading: 'lazy' })
+          : h('div.qd-var-thumb.qd-var-thumb-empty', {}, '—'),
+        h('div.qd-var-img-meta', {},
+          v.own_image_url ? h('small.qd-chip', {}, 'مستقلة') : (v.image_url ? h('small.qd-muted', {}, 'موروثة') : null),
+          canManage ? h('div.qd-inline-actions', {},
+            vFile,
+            h('button.qd-link-btn', { type: 'button', on: { click: () => vFile.click() } }, v.own_image_url ? 'تغيير' : 'صورة'),
+            v.own_image_url ? h('button.qd-link-btn', { type: 'button', on: { click: async () => {
+              mount(vImgErr, null);
+              try {
+                await post(`${base()}/variants/${v.id}/image`, { image: null });
+                clearEtagCache();
+                after('أُزيلت صورة المتغير المستقلة.');
+              } catch (err) { mount(vImgErr, errorBox(err.message)); }
+            } } }, 'إزالة') : null) : null));
+      return h('tr', {},
+        h('td', {}, imgCell),
+        h('td', {}, h('b', {}, v.label || (v.values || []).map((x) => valueName.get(x)).filter(Boolean).join(' · ') || p.name)),
+        h('td', {}, v.sku ? h('span.qd-code', { dir: 'ltr' }, v.sku) : h('span.qd-muted', {}, '—')),
+        h('td', {}, (v.barcodes || []).filter((b) => !b.unit).map((b) => h('div', {}, barcodeCell(b.barcode)))),
+        h('td', {}, v.price == null ? '' : money(v.price)),
+        h('td', {}, v.status === 'active' ? h('span.qd-chip', {}, 'فعّال') : h('span.qd-chip.qd-muted', {}, 'موقوف')),
+        canManage ? h('td', {}, h('div.qd-inline-actions', {},
+          h('button.qd-link-btn', { type: 'button', on: { click: () => editVariantDialog(v) } }, 'تعديل المتغير'),
+          h('button.qd-link-btn', { type: 'button', on: { click: () => barcodesDialog(v) } }, 'باركودات'))) : null);
+    });
+    const list1 = h('section.qd-card', {}, h('h2', {}, `المتغيرات (${(p.variants || []).length})`), vImgErr,
+      h('div.qd-table-wrap', {}, h('table.qd-table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'الصورة'), h('th', {}, 'المتغير'), h('th', {}, 'رمز الصنف'), h('th', {}, 'الباركود'), h('th', {}, 'السعر'), h('th', {}, 'الحالة'), canManage ? h('th', {}, 'إجراءات') : null)),
         h('tbody', {}, ...rows))));
     if (!opts.length) {
       return h('div', {}, list1, h('p.qd-muted', {}, 'صنف بلا سمات: متغير واحد. السمات تُختار عند إنشاء الصنف.'));

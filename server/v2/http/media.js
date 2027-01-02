@@ -169,6 +169,71 @@ export async function saveProductImage({ pool, mediaDir, supabaseStorage = null,
   return { id: result.id, image_url: result.image_url };
 }
 
+export async function saveVariantImage({ pool, mediaDir, supabaseStorage = null, token, companyId, variantId, image }) {
+  const cid = String(companyId).toLowerCase();
+  const vid = String(variantId).toLowerCase();
+  let validated = null;
+  let nextUrl = null;
+  let nextFile = null;
+  let nextFileName = null;
+
+  if (image !== null) {
+    validated = validateProductWebp(image);
+    nextFileName = `${vid}-${validated.hash}.webp`;
+    nextUrl = `/api/v2/media/products/${cid}/${nextFileName}`;
+    if (!supabaseStorage) {
+      nextFile = resolveMediaPath(mediaDir, cid, nextFileName);
+      if (!nextFile) throw new HttpError(422, 'FIELD_INVALID');
+    }
+  }
+
+  const opBytes = crypto.randomBytes(16);
+  opBytes.writeUIntBE(Date.now(), 0, 6);
+  opBytes[6] = (opBytes[6] & 0x0f) | 0x70;
+  opBytes[8] = (opBytes[8] & 0x3f) | 0x80;
+  const opHex = opBytes.toString('hex');
+  const operationId = `${opHex.slice(0, 8)}-${opHex.slice(8, 12)}-${opHex.slice(12, 16)}-${opHex.slice(16, 20)}-${opHex.slice(20)}`;
+
+  let written = false;
+  let result;
+  try {
+    if (validated && nextFileName) {
+      if (supabaseStorage) {
+        await storagePut(supabaseStorage, cid, nextFileName, validated.buf);
+        written = true;
+      } else if (nextFile) {
+        await fs.mkdir(path.dirname(nextFile), { recursive: true });
+        await fs.writeFile(nextFile, validated.buf);
+        written = true;
+      }
+    }
+    const out = await runCommand(
+      { pool, log: () => {} },
+      {
+        type: 'catalog.set_variant_image',
+        command: COMMANDS['catalog.set_variant_image'],
+        token,
+        companyId: cid,
+        body: { operationId, version: 1, payload: { variant: vid, image_url: nextUrl } },
+        requestId: crypto.randomUUID(),
+      },
+    );
+    result = out.result;
+  } catch (err) {
+    if (written) {
+      if (supabaseStorage && nextFileName) await storageDelete(supabaseStorage, cid, nextFileName);
+      else if (nextFile) await fs.unlink(nextFile).catch(() => {});
+    }
+    throw err;
+  }
+
+  if (result?.previous_image_url && result.previous_image_url !== result.image_url) {
+    await unlinkIfPresent(mediaDir, result.previous_image_url, supabaseStorage).catch(() => {});
+  }
+
+  return { id: result.id, image_url: result.image_url };
+}
+
 export async function handleProductMedia(req, res, pathname, requestId, { pool, service, config }) {
   const baseHeaders = {
     'X-Content-Type-Options': 'nosniff',

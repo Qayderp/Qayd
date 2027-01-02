@@ -6,7 +6,7 @@ import { list, get } from '../api.js';
 import { openDialog } from './dialog.js';
 import { toast } from './toast.js';
 import { icon } from '../icons.js';
-import { pickItems } from './item-picker.js';
+import { pickItems, pickVariantsDialog, positionFloatingMenu } from './item-picker.js';
 import { base, qty, num, trackingChip } from '../pages/inventory-common.js';
 
 export const round3 = (n) => Math.round(n * 1000) / 1000;
@@ -51,7 +51,7 @@ export function linesTable(opts) {
       } } }, h('option', { value: '', selected: !l.unit }, l.baseUnit), ...l.units.map((u) => h('option', { value: u.id, selected: l.unit === u.id }, u.unit)));
     return h('tr', {},
       h('td.qd-muted', {}, String(i + 1)),
-      h('td', {}, h('div.qd-inv-name', {}, l.label ? `${l.name} — ${l.label}` : l.name),
+      h('td', {}, h('div.qd-inv-name', {}, l.label ? `${l.name} (${l.label})` : l.name),
         h('div.qd-muted.qd-inv-sub', {}, h('span.qd-code', { dir: 'ltr' }, l.code || ''), ' ', l.tracking !== 'none' ? trackingChip(l.tracking, { expiry: l.expiry }) : null)),
       h('td', {}, unitCell, l.factor > 1 ? h('span.qd-muted', {}, ` (${qty(l.factor)} ${l.baseUnit})`) : null),
       h('td', {}, ro ? qty(l.qty) : h('input.qd-inv-num', { inputmode: 'decimal', dir: 'ltr', value: Number.isFinite(l.qty) ? String(l.qty) : '', 'aria-label': 'الكمية',
@@ -61,10 +61,10 @@ export function linesTable(opts) {
   });
   return h('div.qd-table-wrap', {}, h('table.qd-table.qd-inv-lines', {},
     h('thead', {}, h('tr', {}, ...['م', 'الصنف', 'الوحدة', 'الكمية', ...extra.map((c) => c.label), ''].map((t) => h('th', {}, t)))),
-    h('tbody', {}, ...rows, ro ? null : entryRow(add, () => opts.warehouse, extra.length + 5))));
+    h('tbody', {}, ...rows, ro ? null : entryRow(add, () => opts.warehouse, extra.length + 5, lines.length + 1))));
 }
 
-function entryRow(add, warehouse, cols) {
+function entryRow(add, warehouse, cols, nextNo = 1) {
   let suggest = [];
   let at = 0;
   const codeIn = h('input.qd-inv-mini', { dir: 'ltr', placeholder: 'باركود', 'aria-label': 'الباركود', autocomplete: 'off',
@@ -77,21 +77,19 @@ function entryRow(add, warehouse, cols) {
   const draw = () => {
     menu.hidden = !suggest.length;
     mount(menu, suggest.map((p, k) => h(`div.qd-inv-aci${k === at ? '.qd-on' : ''}`, { role: 'option', 'aria-selected': k === at ? 'true' : 'false',
-      on: { mousedown: (e) => { e.preventDefault(); pick(p); } } }, h('b', {}, p.name), h('span.qd-muted', {}, ` ${p.code || ''} · ${p.base_unit}`))));
+      on: { mousedown: (e) => { e.preventDefault(); pick(p); } } },
+      h('div.qd-aci-main', {}, h('b', {}, p.name), (p.variants || 0) > 1 ? h('span.qd-pick-vbadge', {}, `${p.variants} متغير`) : null),
+      h('div.qd-muted.qd-inv-sub', {}, h('span.qd-code', { dir: 'ltr' }, p.code || ''), ` · ${p.base_unit}`))));
+    if (!menu.hidden) positionFloatingMenu(nameIn, menu);
   };
-  async function variantOf(p) {
-    const vs = (p.variants || []).filter((v) => v.status !== 'inactive');
-    if (vs.length <= 1) return vs[0];
-    return openDialog((panel, close) => mount(panel, [h('h2', {}, `اختر شكل «${p.name}»`),
-      h('div.qd-inv-choices', {}, ...vs.map((x) => h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(x) } }, x.label || x.sku || 'بلا اسم'))),
-      h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(undefined) } }, 'إلغاء'))]));
-  }
   async function pick(item) {
     suggest = []; draw(); nameIn.value = '';
     try {
       const p = await list(`${base()}/items/${item.id}`);
-      const v = await variantOf(p);
-      if (v) { add(fromItem(p, v)); toast(`أُضيف «${p.name}»`); }
+      const got = await pickVariantsDialog(p, { warehouse: warehouse() || null, withQty: true });
+      for (const g of got) add(fromItem(g.item, g.variant, null, g.qty));
+      if (got.length === 1) toast(`أُضيف «${p.name}»`);
+      else if (got.length > 1) toast(`أُضيف ${got.length} متغيراً من «${p.name}»`);
     } catch (err) { toast(err.message, { kind: 'error' }); }
   }
   async function byBarcode(code) {
@@ -112,7 +110,7 @@ function entryRow(add, warehouse, cols) {
       ctl?.abort(); ctl = new AbortController();
       try {
         const res = await list(`${base()}/items?q=${encodeURIComponent(q)}`, { signal: ctl.signal });
-        suggest = (res.items || []).filter((p) => p.kind !== 'service' && p.status === 'active').slice(0, 6);
+        suggest = (res.items || []).filter((p) => p.kind !== 'service' && p.status === 'active').slice(0, 12);
         at = 0; draw();
       } catch (err) { if (err.name !== 'AbortError') toast(err.message, { kind: 'error' }); }
     }, 200);
@@ -129,7 +127,7 @@ function entryRow(add, warehouse, cols) {
     for (const g of got) add(fromItem(g.item, g.variant, null, g.qty));
     if (got.length) toast(`أُضيف ${got.length} صنفاً`);
   } } }, 'اختيار من القائمة');
-  return h('tr.qd-inv-entry', {}, h('td.qd-muted', {}, '+'), h('td', { colspan: cols - 1 },
+  return h('tr.qd-inv-entry', {}, h('td.qd-muted', {}, String(nextNo)), h('td', { colspan: cols - 1 },
     h('div.qd-inv-acwrap', {}, codeIn, nameIn, icon('search', { size: 16 }), menu, fromList)));
 }
 

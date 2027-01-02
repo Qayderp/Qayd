@@ -13,7 +13,7 @@ import { classify, ERRORS } from '../errors.js';
 import { bad, UUID } from './fields.js';
 import { checkCsrf, clientIp, deviceCookie, HttpError, operatorCookie, posCookie, readCookies, readJson, sessionCookie } from './security.js';
 import { handleStatic } from './static.js';
-import { handleProductMedia, saveProductImage } from './media.js';
+import { handleProductMedia, saveProductImage, saveVariantImage } from './media.js';
 import { handlePublicStore } from './store-public.js';
 import { handlePublicShare } from './share-public.js';
 import { askAssistant } from '../ai/runner.js';
@@ -198,6 +198,19 @@ export const ROUTES = [
       token: x.session,
       companyId: x.params.id,
       productId: x.params.product,
+      image: x.body.image,
+    }),
+  })],
+  ['POST', '/api/v2/companies/{id}/variants/{variant}/image', 'session', {
+    image: (v) => (v === null ? null : v),
+  }, async (s, x) => ({
+    body: await saveVariantImage({
+      pool: s.pool,
+      mediaDir: x.config.mediaDir,
+      supabaseStorage: x.config.supabaseStorage,
+      token: x.session,
+      companyId: x.params.id,
+      variantId: x.params.variant,
       image: x.body.image,
     }),
   })],

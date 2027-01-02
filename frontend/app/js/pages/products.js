@@ -218,7 +218,7 @@ registerPage('products', (container) => {
         if (!useVariants) return [];
         const groups = [];
         for (const a of attrs) {
-          if (!selectedAttrIds.has(a.id)) continue;
+          if (!selectedAttrIds.has(a.id) || a.creation_mode === 'never') continue;
           const set = selectedValIds.get(a.id);
           if (!set || !set.size) continue;
           const picked = (a.values || []).filter((v) => set.has(v.id)).map((v) => ({ attrId: a.id, id: v.id, label: v.value }));
@@ -250,24 +250,29 @@ registerPage('products', (container) => {
           const resAttr = await openDialog((p2, c2) => {
             const an = h('input', { maxlength: 60, placeholder: 'مثلاً: المقاس أو اللون', 'aria-label': 'اسم السمة' });
             const av = h('input', { maxlength: 600, placeholder: 'القيم مفصولة بفاصلة: S، M، L، XL', 'aria-label': 'قيم السمة' });
+            const am = h('select', { 'aria-label': 'نمط إنشاء المتغيرات' },
+              h('option', { value: 'instantly' }, 'فوري — إنشاء كل المتغيرات عند حفظ الصنف (الافتراضي)'),
+              h('option', { value: 'dynamically' }, 'ديناميكي — إنشاء المتغير تلقائياً عند الطلب'),
+              h('option', { value: 'never' }, 'وصفي فقط — للعرض والمواصفات بلا متغيرات'));
             const aErr = h('div');
             mount(p2, [
               h('h2', {}, 'سمة جديدة للمتغيرات'),
               field('اسم السمة *', an),
               field('القيم *', av, 'افصل بين القيم بفاصلة (، أو ,)'),
+              field('نمط إنشاء المتغيرات', am, 'مطابق لـ Odoo 18: فوري أو ديناميكي أو وصفي.'),
               aErr,
               h('div.qd-modal-actions', {},
                 h('button.qd-btn-secondary', { type: 'button', on: { click: () => c2(undefined) } }, 'إلغاء'),
                 h('button.qd-btn-primary', { type: 'button', on: { click: () => {
                   const vals = [...new Set(av.value.split(/[,،]/).map((s) => s.trim()).filter(Boolean))];
                   if (!an.value.trim() || !vals.length) { mount(aErr, errorBox('اكتب اسم السمة وقيمة واحدة على الأقل.')); return; }
-                  c2({ name: an.value.trim(), values: vals });
+                  c2({ name: an.value.trim(), values: vals, creation_mode: am.value });
                 } } }, 'حفظ السمة')),
             ]);
             setTimeout(() => an.focus(), 30);
           });
           if (!resAttr) return;
-          const r = await command(`${base()}/commands/catalog.define_attribute`, { key: `attr_${rid()}`, name: resAttr.name, values: resAttr.values }, { intent: `catalog.define_attribute:${resAttr.name}` });
+          const r = await command(`${base()}/commands/catalog.define_attribute`, { key: `attr_${rid()}`, name: resAttr.name, values: resAttr.values, creation_mode: resAttr.creation_mode }, { intent: `catalog.define_attribute:${resAttr.name}` });
           if (!r.ok) { mount(err, errorBox(r.error?.message || 'تعذر حفظ السمة.')); return; }
           attrs = await loadAll('/attributes').catch(() => attrs);
           const createdAttr = attrs.find((x) => x.name === resAttr.name);
@@ -294,6 +299,7 @@ registerPage('products', (container) => {
             } } });
             return h(`div.qd-var-attr${on ? '.is-on' : ''}`, {},
               h('label.qd-var-attr-head', {}, attrChk, h('b', {}, a.name),
+                a.creation_mode === 'dynamically' ? h('span.qd-chip', {}, 'ديناميكي') : (a.creation_mode === 'never' ? h('span.qd-chip.qd-muted', {}, 'وصفي') : null),
                 h('small.qd-muted', {}, on ? `${vSet.size} مختارة` : `${(a.values || []).length} قيم`)),
               on ? h('div.qd-var-chips', {},
                 ...(a.values || []).map((v) => {
@@ -341,7 +347,7 @@ registerPage('products', (container) => {
               ),
             ),
           )
-          : h('p.qd-muted', {}, 'اختر سمة واحدة على الأقل وحدد قيمها لتوليد جدول المتغيرات تلقائياً.');
+          : h('p.qd-muted', {}, attrs.some((a) => selectedAttrIds.has(a.id) && a.creation_mode === 'never') ? 'السمات المختارة وصفية فقط (لا تولّد متغيرات مستقلة) — سيُحفظ الصنف بمتغير واحد قياسي.' : 'اختر سمة واحدة على الأقل وحدد قيمها لتوليد جدول المتغيرات تلقائياً.');
 
         mount(varBody, [
           h('div.qd-var-top', {}, h('span.qd-muted', {}, 'اختر السمات من القاموس أو أضف سمة جديدة:'), addAttrBtn),
@@ -502,23 +508,34 @@ registerPage('products', (container) => {
         let variantsPayload = [{ values: [], ...(barcode.value.trim() ? { barcodes: [barcode.value.trim()] } : {}) }];
 
         if (useVariants) {
-          const activeAttrs = attrs.filter((a) => selectedAttrIds.has(a.id) && (selectedValIds.get(a.id)?.size || 0) > 0);
+          const variantAttrs = attrs.filter((a) => selectedAttrIds.has(a.id) && a.creation_mode !== 'never' && (selectedValIds.get(a.id)?.size || 0) > 0);
+          const neverAttrs = attrs.filter((a) => selectedAttrIds.has(a.id) && a.creation_mode === 'never' && (selectedValIds.get(a.id)?.size || 0) > 0);
           const combos = getActiveCombos().filter((c) => !variantEdits.get(comboKey(c))?.excluded);
-          if (!activeAttrs.length || !combos.length) {
+          if (variantAttrs.length) {
+            if (!combos.length) {
+              switchTab('variants');
+              mount(err, errorBox('فعّلت المتغيرات: اختر توليفة واحدة على الأقل، أو استعد التوليفات المحذوفة.'));
+              return;
+            }
+            optionsPayload = variantAttrs.map((a) => a.id);
+            variantsPayload = combos.map((combo) => {
+              const ed = variantEdits.get(comboKey(combo)) || {};
+              return {
+                values: combo.map((x) => x.id),
+                ...(ed.price && String(ed.price).trim() ? { price: num(ed.price) } : {}),
+                ...(ed.sku && String(ed.sku).trim() ? { sku: String(ed.sku).trim() } : {}),
+                ...(ed.barcode && String(ed.barcode).trim() ? { barcodes: [String(ed.barcode).trim()] } : {}),
+              };
+            });
+          } else if (neverAttrs.length) {
+            // السمات الوصفية (never) لا تولّد متغيرات ولا تُرسل ضمن optionsPayload حتى يتطابق cardinality(vals) = n_opts
+            optionsPayload = [];
+            variantsPayload = [{ values: [], ...(barcode.value.trim() ? { barcodes: [barcode.value.trim()] } : {}) }];
+          } else {
             switchTab('variants');
             mount(err, errorBox('فعّلت المتغيرات: اختر سمة وقيمة واحدة على الأقل، أو أوقف خيار المتغيرات.'));
             return;
           }
-          optionsPayload = activeAttrs.map((a) => a.id);
-          variantsPayload = combos.map((combo) => {
-            const ed = variantEdits.get(comboKey(combo)) || {};
-            return {
-              values: combo.map((x) => x.id),
-              ...(ed.price && String(ed.price).trim() ? { price: num(ed.price) } : {}),
-              ...(ed.sku && String(ed.sku).trim() ? { sku: String(ed.sku).trim() } : {}),
-              ...(ed.barcode && String(ed.barcode).trim() ? { barcodes: [String(ed.barcode).trim()] } : {}),
-            };
-          });
         }
 
         const isService = kind.value === 'service';

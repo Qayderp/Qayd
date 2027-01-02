@@ -12,7 +12,7 @@ import { toast } from '../components/toast.js';
 import { errorBox, unknownOutcomeNotice } from '../components/form.js';
 import { withSecondFactor } from '../components/second-factor.js';
 import { reasonDialog, scanDialog } from '../components/doc-lines.js';
-import { pickItems } from '../components/item-picker.js';
+import { pickItems, pickVariantsDialog, positionFloatingMenu } from '../components/item-picker.js';
 import { accountingError } from '../labels.js';
 import { icon } from '../icons.js';
 import { money, dateOnly, dateTime } from '../format.js';
@@ -585,7 +585,7 @@ registerPage('purchase-invoices', (container) => {
     const tracked = doc.lines.some((l) => l.tracking !== 'none');
     const rows = doc.lines.map((l, i) => h(`tr${lineOk(l) ? '' : '.qd-je-badline'}`, { 'data-i': String(i) },
       h('td.qd-muted', {}, String(i + 1)),
-      h('td.qd-pi-item', {}, h('div.qd-inv-name', {}, l.label ? `${l.name} — ${l.label}` : l.name),
+      h('td.qd-pi-item', {}, h('div.qd-inv-name', {}, l.label ? `${l.name} (${l.label})` : l.name),
         l.code ? h('div.qd-muted.qd-inv-sub', {}, h('span.qd-code', { dir: 'ltr' }, l.code)) : null,
         l.receipt ? h('div.qd-inv-sub', {}, h('span.qd-chip', {}, `من استلام ${l.receiptNumber || ''}`),
           l.priceDeviation > 0 ? h('span.qd-chip.qd-chip-warn', {}, ` انحراف ${l.priceDeviation}%`) : null) : null),
@@ -718,7 +718,10 @@ registerPage('purchase-invoices', (container) => {
       if (!menu.isConnected) return;
       menu.hidden = !suggest.length;
       mount(menu, suggest.map((p, k) => h(`div.qd-inv-aci${k === suggestAt ? '.qd-on' : ''}`, { role: 'option', 'aria-selected': k === suggestAt ? 'true' : 'false',
-        on: { mousedown: (e) => { e.preventDefault(); pick(p); } } }, h('b', {}, p.name), h('span.qd-muted', {}, ` ${p.code || ''} · ${p.base_unit}`))));
+        on: { mousedown: (e) => { e.preventDefault(); pick(p); } } },
+        h('div.qd-aci-main', {}, h('b', {}, p.name), (p.variants || 0) > 1 ? h('span.qd-pick-vbadge', {}, `${p.variants} متغير`) : null),
+        h('div.qd-muted.qd-inv-sub', {}, h('span.qd-code', { dir: 'ltr' }, p.code || ''), ` · ${p.base_unit}`, p.price != null ? ` · ${money(p.price)}` : '', p.on_hand != null ? ` · رصيد: ${qty(p.on_hand)}` : ''))));
+      if (!menu.hidden) positionFloatingMenu(nameIn, menu);
     };
     nameIn.addEventListener('input', () => {
       clearTimeout(timer);
@@ -730,7 +733,7 @@ registerPage('purchase-invoices', (container) => {
         try {
           const res = await list(`${base()}/items?q=${encodeURIComponent(q)}`, { signal: ctl.signal });
           if (!nameIn.isConnected) return;
-          suggest = (res.items || []).filter((p) => p.kind !== 'service' && p.status === 'active').slice(0, 6);
+          suggest = (res.items || []).filter((p) => p.kind !== 'service' && p.status === 'active').slice(0, 12);
           suggestAt = 0; drawMenu();
         } catch (err) { if (err.name !== 'AbortError') toast(err.message, { kind: 'error' }); }
       }, 200);
@@ -744,7 +747,7 @@ registerPage('purchase-invoices', (container) => {
     nameIn.addEventListener('blur', () => setTimeout(() => { suggest = []; drawMenu(); }, 150));
     // .ipk: زر المنتقي المفلتر بجانب حقل الإدخال السريع
     const ipk = h('button.qd-btn-secondary.qd-inv-mini.qd-pi-ipk', { type: 'button', 'aria-label': 'منتقي الأصناف المفلتر', title: 'منتقي الأصناف المفلتر', on: { click: fromPicker } }, icon('filter', { size: 16 }));
-    return h('tr.qd-inv-entry', {}, h('td.qd-muted', {}, '+'), h('td', { colspan: span - 1 }, h('div.qd-inv-acwrap', {}, codeIn, nameIn, ipk, menu)));
+    return h('tr.qd-inv-entry', {}, h('td.qd-muted', {}, String(doc.lines.length + 1)), h('td', { colspan: span - 1 }, h('div.qd-inv-acwrap', {}, codeIn, nameIn, ipk, menu)));
   }
 
   async function fromPicker() {
@@ -787,12 +790,7 @@ registerPage('purchase-invoices', (container) => {
   async function itemWithVariant(productId, variantId) {
     const p = await list(`${base()}/items/${productId}`);
     const vs = (p.variants || []).filter((v) => v.status !== 'inactive');
-    let v = variantId ? vs.find((x) => x.id === variantId) : vs[0];
-    if (!variantId && vs.length > 1) {
-      v = await openDialog((panel, close) => mount(panel, [h('h2', {}, `اختر شكل «${p.name}»`),
-        h('div.qd-inv-choices', {}, ...vs.map((x) => h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(x) } }, x.label || x.sku || 'بلا اسم'))),
-        h('div.qd-modal-actions', {}, h('button.qd-btn-secondary', { type: 'button', on: { click: () => close(undefined) } }, 'إلغاء'))]));
-    }
+    const v = variantId ? vs.find((x) => x.id === variantId) : vs[0];
     return { p, v };
   }
 
@@ -800,8 +798,14 @@ registerPage('purchase-invoices', (container) => {
     suggest = [];
     entryText = '';
     try {
-      const { p, v } = await itemWithVariant(item.id, null);
-      if (v) addLine(newLine(p, v, null));
+      const p = await list(`${base()}/items/${item.id}`);
+      const got = await pickVariantsDialog(p, { warehouse: doc.warehouse, withQty: true });
+      if (got.length === 1) {
+        addLine(newLine(got[0].item, got[0].variant, null, got[0].qty));
+      } else if (got.length > 1) {
+        for (const g of got) doc.lines.push(newLine(g.item, g.variant, null, g.qty));
+        touch(); paint(); toast(`أُضيف ${got.length} متغيراً من «${p.name}»`);
+      }
     } catch (err) { toast(err.message, { kind: 'error' }); }
   }
 
@@ -968,7 +972,7 @@ registerPage('purchase-invoices', (container) => {
         h('tbody', {}, ...items.map((it, idx) => h('tr', {},
           h('td', {}, h('input', { type: 'checkbox', on: { change: (e) => { if (e.target.checked) picked.add(idx); else picked.delete(idx); } } })),
           h('td', {}, h('span.qd-code', { dir: 'ltr' }, it.receipt_number)),
-          h('td', {}, it.label ? `${it.product_name} — ${it.label}` : it.product_name),
+          h('td', {}, it.label ? `${it.product_name} (${it.label})` : it.product_name),
           h('td', {}, `${qty(it.uninvoiced_qty)} ${it.unit_name || it.base_unit}`),
           h('td', {}, money(it.price))))))),
       h('div.qd-modal-actions', {},
@@ -1184,7 +1188,7 @@ registerPage('purchase-invoices', (container) => {
       ...(kind === 'grn' ? [] : [['العملة', `${doc.currency}${doc.currency !== 'LYD' && fin(rateNow()) ? ` · السعر ${rateNow()}` : ''}`], ['الدفع', doc.settlement === 'cash' ? 'نقداً' : 'آجل']])];
     const priced = kind !== 'grn';
     const head = priced ? ['م', 'الصنف', 'الوحدة', 'الكمية', 'البونص', 'السعر', 'الخصم', 'الإجمالي'] : ['م', 'الصنف', 'الوحدة', 'الكمية', 'البونص', 'المخزن'];
-    const nameCell = (l) => { const n = l.label ? `${l.name} — ${l.label}` : l.name; const sub = printedCf(l, kind); return sub ? h('div', {}, h('b', {}, n), h('div.qd-pi-pcf', {}, sub)) : n; };
+    const nameCell = (l) => { const n = l.label ? `${l.name} (${l.label})` : l.name; const sub = printedCf(l, kind); return sub ? h('div', {}, h('b', {}, n), h('div.qd-pi-pcf', {}, sub)) : n; };
     const rows = doc.lines.map((l, i) => (priced
       ? [i + 1, nameCell(l), l.unitName, qty(l.qty), qty(l.bonus), money(l.price), money(discAmt(l)), money(netOf(l))]
       : [i + 1, nameCell(l), l.unitName, qty(l.qty), qty(l.bonus), whName(l.warehouse || doc.warehouse)]));

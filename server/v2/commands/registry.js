@@ -204,7 +204,7 @@ export const COMMANDS = {
     return p.membership ? { pinHash, membership: p.membership } : { pinHash };
   } }),
   'pins.clear': company({ membership: uuid, reason: required }),
-  'catalog.define_attribute': company({ key, name: text(1, 60), values: list(text(1, 60), 200) }),
+  'catalog.define_attribute': company({ key, name: text(1, 60), values: list(text(1, 60), 200), creation_mode: optional(oneOf('instantly', 'dynamically', 'never')) }),
   'catalog.add_attribute_values': company({ definition: uuid, values: list(text(1, 60), 200) }),
   'catalog.create_category': company({ name, parent: optional(uuid) }),
   'catalog.create_brand': company({ name: text(1, 60) }), // R6-2B
@@ -212,6 +212,8 @@ export const COMMANDS = {
   'catalog.create_product': company({ kind: oneOf('goods', 'material', 'service'), name: text(1, 160), category: optional(uuid), activity: optional(uuid), unit: text(1, 20),
     price: optional(money), options: list(uuid, 10), variants: list(variant, 200), tracking: optional(trackingObj), units: optional(list(unitIn, 10)), brand: optional(uuid) }),
   'catalog.set_product_image': company({ product: uuid, image_url: optional(text(1, 200)) }),
+  'catalog.set_variant_image': company({ variant: uuid, image_url: optional(text(1, 200)) }),
+  'catalog.ensure_variant': company({ product: uuid, values: list(uuid, 10) }),
   'catalog.update_product': company({ product: uuid, name: text(1, 160), category: optional(uuid), price: optional(money), status: oneOf('active', 'inactive'), reason, brand: optional(brandRef) }, { needsVersion: true }),
   'catalog.add_variants': company({ product: uuid, variants: list(variant, 200) }),
   'catalog.update_variant': company({ variant: uuid, sku: optional(code), label: optional(text(1, 120)), price: optional(money), status: oneOf('active', 'inactive'), reason }, { needsVersion: true }),

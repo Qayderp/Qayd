@@ -4,9 +4,9 @@ const ALLOWED_ATTRS = new Set([
   'id', 'role', 'tabindex', 'type', 'href', 'target', 'rel', 'name', 'value', 'placeholder', 'title',
   'for', 'autocomplete', 'inputmode', 'pattern', 'min', 'max', 'step', 'maxlength', 'minlength', 'rows', 'cols',
   'src', 'alt', 'width', 'height', 'loading', 'decoding', 'colspan', 'rowspan', 'scope', 'open', 'dir', 'lang', 'method', 'novalidate',
-  'draggable', 'list',
+  'draggable', 'list', 'label',
 ]);
-const BOOL_PROPS = new Set(['checked', 'disabled', 'required', 'readOnly', 'selected', 'multiple', 'autofocus']);
+const BOOL_PROPS = new Set(['checked', 'disabled', 'required', 'readOnly', 'selected', 'multiple', 'autofocus', 'hidden']);
 const SAFE_URL_RE = /^(#|\/|https?:\/\/|mailto:|tel:|whatsapp:\/\/send\?|blob:|data:image\/(png|jpeg|webp|gif);base64,)/i;
 
 function setAttr(el, key, value) {

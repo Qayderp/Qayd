@@ -22,7 +22,7 @@ export const COMPANY_READS = {
   // تبويب المخزون (R6-2 أ): الأصناف وبطاقتها، والأرصدة، والحركات، وفواتير أول المدة.
   '/api/v2/companies/{id}/items': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_items', page: 100, query: 'q', filters: [{ name: 'tracking', type: 'text' },
     { name: 'category', type: 'text', match: /^[0-9]{1,20}$/ },
-    { name: 'brand', type: 'text', match: /^(none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i }, { name: 'warehouse', type: 'uuid' }, { name: 'stock', type: 'text', match: /^(in|out|le)$/ }, { name: 'le', type: 'integer' }] }, // R6-2B
+    { name: 'brand', type: 'text', match: /^(none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i }, { name: 'warehouse', type: 'uuid' }, { name: 'stock', type: 'text', match: /^(in|out|le)$/ }, { name: 'le', type: 'integer' }, { name: 'attr_value', type: 'uuid' }, { name: 'field', type: 'uuid' }, { name: 'field_q', type: 'text' }] }, // R6-2B + Batch 31
   '/api/v2/companies/{id}/brands': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_brands', page: 100 },
   '/api/v2/companies/{id}/items/{product}': { permissions: ['catalog.view'], scope: 'any', fn: 'app.read_item', page: 1, param: 'product' },
   '/api/v2/companies/{id}/variants': { permissions: ['catalog.view'], scope: 'any', fn: 'app.list_variants', page: 200, query: 'q' },
@@ -345,6 +345,7 @@ export const COMPANY_ACTIONS = {
   '/api/v2/companies/{id}/ai/test-connection': { permissions: ['ai.settings.manage'], scope: 'company' },
   '/api/v2/companies/{id}/ai/models': { permissions: ['ai.settings.manage'], scope: 'company' },
   '/api/v2/companies/{id}/items/{product}/image': { permissions: ['catalog.manage'], scope: 'company' },
+  '/api/v2/companies/{id}/variants/{variant}/image': { permissions: ['catalog.manage'], scope: 'company' },
   '/api/v2/companies/{id}/invitations/{invitation}/link': { permissions: ['members.invite'], scope: 'company' },
 };
 
