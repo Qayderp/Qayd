@@ -400,11 +400,14 @@ registerPage('purchase-invoices', (container) => {
     return { T, r, bad, noNeeded, postable };
   }
   function tbar({ T, r }) {
+    const lcBase = doc.links?.landed_cost_base !== undefined
+      ? Number(doc.links.landed_cost_base || 0)
+      : (doc.links?.landed_cost_list || []).reduce((s, x) => s + (x.status === 'posted' ? Number(x.total_base || 0) : 0), 0);
     return h('div.qd-pi-tbar', {},
       h('div', {}, h('span', {}, `إجمالي الفاتورة (${curName(doc.currency)})`), h('b', {}, money(doc.status === 'draft' ? T.total : doc.totals.total))),
       h('div', {}, h('span', {}, 'سعر الصرف'), h('b', { dir: 'ltr' }, doc.currency === 'LYD' ? '1' : fin(r) ? String(r) : '—')),
       h('div', {}, h('span', {}, 'المعادل بالدينار'), h('b', {}, doc.status === 'draft' ? (fin(r) ? money(round3(T.total * r)) : '—') : money(doc.totals.base))),
-      h('div', {}, h('span', {}, 'التكاليف الإضافية'), h('b', {}, money(0))));
+      h('div', {}, h('span', {}, 'التكاليف الإضافية'), h('b', {}, money(lcBase))));
   }
   function tabBody(T) {
     return tab === 'lc' ? landedView() : tab === 'pay' ? payView(T) : tab === 'notes' ? notesView() : tab === 'log' ? logView(T) : linesView();

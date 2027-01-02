@@ -80,11 +80,11 @@ test('PA1 مسودة ناقصة تُحفظ ولا تُرحّل؛ الترحيل 
   const item = await one("SELECT * FROM app.open_items WHERE company_id = $1 AND party_id = $2 AND side = 'credit'", [sup]);
   assert.deepEqual([num(item.open), item.source_type, item.rate_type], [117, 'purchase_invoice', null]);
 
-  // القراءة: الرقم بصيغة المستند، والسطور بأسمائها، وقيد بحركتين (استلام + فاتورة)
+  // القراءة: الرقم بصيغة المستند، والسطور بأسمائها، وقيد واحد مباشر (بلا مرور على GRNI)
   const r = must(await get(`/purchase-invoices/${d}`), 200).body;
   assert.match(r.number, /-PI-\d{4}-000001$/);
   assert.deepEqual(r.lines.map((l) => [l.product_name, l.unit_name, num(l.qty), num(l.bonus), num(l.net)]), [['علبة عصير', 'كرتونة', 2, 1, 114]]);
-  assert.equal(r.links.entries.length, 2);
+  assert.equal(r.links.entries.length, 1);
   const list = must(await get('/purchase-invoices?q=F-1'), 200).body.items;
   assert.deepEqual(list.map((x) => x.id), [d]);
   const last = must(await get(`/suppliers/${sup}/last-price?variant=${v}`), 200).body;

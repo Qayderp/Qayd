@@ -214,6 +214,16 @@ test('PB3 التكاليف الإضافية (IAS 2 + B5): منع غير الرس
   assert.ok(types.some((t) => t.code === 'customs' && t.capitalizable === true));
   assert.ok(types.some((t) => t.code === 'storage' && t.capitalizable === false));
 
+  // 0) منع ترحيل سند تكاليف بتاريخ يسبق تاريخ فاتورة الشراء المرتبطة (BEFORE_INVOICE_DATE)
+  const lcEarly = rid(await run('lc.save', { branch, date: await day(-1), invoices: [inv1], lines: [
+    { cost_type: 'customs', party: supBroker, settlement: 'credit', currency: 'LYD', amount: 50, method: 'value' },
+  ] }));
+  const earlyRes = must(await run('lc.post', { landed_cost: lcEarly, version: 1 }), 422).body;
+  assert.equal(earlyRes.error, 'VALIDATION');
+  assert.equal(earlyRes.field, 'date');
+  assert.equal(earlyRes.details.reason, 'BEFORE_INVOICE_DATE');
+  must(await run('lc.delete', { landed_cost: lcEarly, version: 1 }), 200);
+
   // 1) رفض نوع غير قابل للرسملة (storage) بـ LC_NOT_CAPITALIZABLE
   const lcBadType = rid(await run('lc.save', { branch, date: today, invoices: [inv1], lines: [
     { cost_type: 'storage', party: supBroker, settlement: 'credit', currency: 'LYD', amount: 50, method: 'value' },
@@ -271,10 +281,13 @@ test('PB3 التكاليف الإضافية (IAS 2 + B5): منع غير الرس
   // ذمة المخلص الجمركي المفتوحة = البندان الآجلان فقط (80 + 80 = 160)، والنقدي بجهة صُرف تلقائياً
   const brokerOpen = num((await one("SELECT coalesce(sum(open), 0) AS o FROM app.open_items WHERE company_id = $1 AND party_id = $2 AND side = 'credit'", [supBroker])).o);
   assert.equal(brokerOpen, 160);
-  // فاتورة الشراء تعرض رابط سند التكاليف
+  // فاتورة الشراء تعرض رابط سند التكاليف وإجمالي التكاليف المخصّصة لها بدقة
   const inv1Read = must(await get(`/purchase-invoices/${inv1}`), 200).body;
   assert.equal(inv1Read.links.landed_costs, 1);
   assert.equal(inv1Read.links.landed_cost_list[0].id, lcId);
+  assert.equal(num(inv1Read.links.landed_cost_base), 130);
+  const inv2Read = must(await get(`/purchase-invoices/${inv2}`), 200).body;
+  assert.equal(num(inv2Read.links.landed_cost_base), 260);
   no500(app);
 });
 
